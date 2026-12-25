@@ -32,6 +32,21 @@ export function newRoundId() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/**
+ * Nové id do seznamu. U sdíleného turnaje náhodné: pořadové číslo by dvě zařízení mohla
+ * současně přidělit dvěma různým hráčům.
+ */
+export function newId(t, list) {
+  if (t.sync) return 2 ** 20 + Math.floor(Math.random() * 2 ** 40);
+  return list.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+}
+
+/** Seřadí podle startovních čísel; stejná čísla (souběžně přidaní) rozdělí na všech zařízeních stejně. */
+export function sortByNumber(list) {
+  list.sort((a, b) => a.tpn - b.tpn || a.id - b.id);
+  if (new Set(list.map((x) => x.tpn)).size < list.length) list.forEach((x, i) => (x.tpn = i + 1));
+}
+
 export const TITLES = ['GM', 'IM', 'WGM', 'FM', 'WIM', 'CM', 'WFM', 'WCM'];
 
 export const RESULTS = ['1-0', '½-½', '0-1', '+-', '-+', '--'];
@@ -73,9 +88,8 @@ export function newTournament(over = {}) {
 }
 
 export function newPlayer(t, over = {}) {
-  const id = t.players.reduce((m, p) => Math.max(m, p.id), 0) + 1;
   return {
-    id,
+    id: newId(t, t.players),
     name: '',
     title: '',
     rating: 0,
@@ -114,7 +128,7 @@ export function renumber(t) {
     // vylosovaná čísla (každý s každým): noví hráči na konec
     let max = Math.max(0, ...t.players.map((p) => p.tpn || 0));
     for (const p of t.players) if (!p.tpn) p.tpn = ++max;
-    t.players.sort((a, b) => a.tpn - b.tpn);
+    sortByNumber(t.players);
     t.players.forEach((p, i) => (p.tpn = i + 1));
     return t;
   }
@@ -132,7 +146,7 @@ export function renumber(t) {
       known.forEach((p, i) => (p.tpn = i + 1));
     }
   }
-  t.players.sort((a, b) => a.tpn - b.tpn);
+  sortByNumber(t.players);
   return t;
 }
 

@@ -16,7 +16,7 @@
 
 import { pairDutch } from './dutch.js';
 import { roundRobinSchedule, roundRobinRounds } from './roundrobin.js';
-import { newTournament, initialOrder, newRoundId } from './model.js';
+import { newTournament, initialOrder, newRoundId, newId, sortByNumber } from './model.js';
 
 export const TEAM_TIEBREAKS = {
   GP: { label: 'Skóre (součet bodů z partií)', short: 'Skóre', help: 'Game Points (C.07 čl. 13.1), SŘ 5.3.3 b), 5.3.4 c)' },
@@ -59,13 +59,12 @@ export function newTeamTournament(over = {}) {
 }
 
 export function newTeam(t, over = {}) {
-  const id = t.teams.reduce((m, x) => Math.max(m, x.id), 0) + 1;
-  return { id, name: '', club: '', tpn: 0, status: 'active', withdrawnFrom: null, roster: [], ...over };
+  return { id: newId(t, t.teams), name: '', club: '', tpn: 0, status: 'active', withdrawnFrom: null, roster: [], ...over };
 }
 
 export function newRosterPlayer(t, over = {}) {
-  const id = t.nextPlayerId || 1;
-  t.nextPlayerId = id + 1;
+  const id = t.sync ? newId(t) : t.nextPlayerId || 1;
+  if (!t.sync) t.nextPlayerId = id + 1;
   return { id, name: '', title: '', rating: 0, fideId: '', ...over };
 }
 
@@ -95,7 +94,7 @@ export function renumberTeams(t) {
     let max = Math.max(0, ...t.teams.map((x) => x.tpn || 0));
     for (const x of t.teams) if (!x.tpn) x.tpn = ++max;
   }
-  t.teams.sort((a, b) => a.tpn - b.tpn);
+  sortByNumber(t.teams);
   return t;
 }
 
