@@ -2,10 +2,10 @@
 
 import {
   newTournament, newPlayer, renumber, pairNextRound, roundRecord, scoreAfter, playerById,
-  pendingGames, lastFinishedRound, isAvailable, fmtPts, TITLES, RESULTS, BYE_LABEL, TIEBREAKS_SR_SWISS, TIEBREAKS_SR_RR, POINTS_DEFAULT,
+  pendingGames, lastFinishedRound, fmtPts, TITLES, BYE_LABEL, TIEBREAKS_SR_SWISS, TIEBREAKS_SR_RR,
   isRoundRobin, generateRoundRobin, drawStartNumbers, numbersByRating, withdrawalEffect,
 } from './model.js';
-import { computeStandings, TIEBREAKS, tiebreaksFor } from './tiebreaks.js';
+import { computeStandings, TIEBREAKS, tiebreaksFor, rankLabel } from './tiebreaks.js';
 import { roundRobinRounds } from './roundrobin.js';
 
 const SYSTEMS = {
@@ -620,13 +620,6 @@ function standingsRows(after) {
   return computeStandings(T, after);
 }
 
-function rankLabel(rows, i) {
-  const r = rows[i];
-  if (!r.tied) return `${r.rank}.`;
-  const same = rows.filter((x) => x.rank === r.rank).length;
-  return same > 1 ? `${r.rank}.–${r.rank + same - 1}.` : `${r.rank}.`;
-}
-
 function fmtTb(code, v) {
   if (['ARO', 'ARO-C1', 'TPR', 'RTNG'].includes(code)) return v ? String(v) : '';
   if (code === 'TPN') return String(-v);
@@ -899,7 +892,7 @@ function printPairings(r) {
   const t = T;
   const rd = t.roundsData[r - 1];
   const rows = rd.pairs.map((g, i) => `<tr><td class="num">${i + 1}</td><td class="num">${esc(playerById(t, g.white)?.tpn)}</td><td>${esc(nameOf(g.white))}</td>
-    <td class="num">${fmtPts(scoreAfter(t, g.white, r - 1))}</td><td style="text-align:center">${esc(g.result || '–')}</td>
+    <td class="num">${fmtPts(scoreAfter(t, g.white, r - 1))}</td><td style="text-align:center">${esc(roundRecord(t, g.white, r).result || '–')}</td>
     <td class="num">${fmtPts(scoreAfter(t, g.black, r - 1))}</td><td>${esc(nameOf(g.black))}</td><td class="num">${esc(playerById(t, g.black)?.tpn)}</td></tr>`).join('');
   const byes = rd.byes.map((b) => `<tr><td></td><td class="num">${esc(playerById(t, b.player)?.tpn)}</td><td>${esc(nameOf(b.player))}</td><td></td>
     <td colspan="4">${BYE_LABEL[b.type]} (${fmtPts(byePoints(b.type))} b.)</td></tr>`).join('');
@@ -955,6 +948,3 @@ render();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-
-// pro ladění v konzoli
-export { isAvailable, RESULTS, POINTS_DEFAULT };

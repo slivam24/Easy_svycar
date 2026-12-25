@@ -49,8 +49,6 @@ export function sortByNumber(list) {
 
 export const TITLES = ['GM', 'IM', 'WGM', 'FM', 'WIM', 'CM', 'WFM', 'WCM'];
 
-export const RESULTS = ['1-0', '½-½', '0-1', '+-', '-+', '--'];
-
 export const BYE_LABEL = {
   PAB: 'volno (los)',
   HPB: 'volno ½ b.',
@@ -347,16 +345,6 @@ export function pairNextRound(t, { random = Math.random } = {}) {
     pairedAt: new Date().toISOString(),
   });
   return { round: r, log: out.log };
-}
-
-/** Smaže poslední kolo (jen dokud nemá výsledky, nebo s potvrzením v UI). */
-export function unpairLastRound(t) {
-  t.roundsData.pop();
-}
-
-/** Výsledek z pohledu bílého v bodech, pro zobrazení. */
-export function resultLabel(res) {
-  return res || '';
 }
 
 export function fmtPts(x) {

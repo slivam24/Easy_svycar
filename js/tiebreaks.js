@@ -55,6 +55,21 @@ export function ratingDifference(p) {
 
 const roundHalfUp = (x) => Math.floor(x + 0.5);
 
+// čl. 16.1–16.2: kategorie neodehraných kol (stejně pro hráče i družstva)
+const isRequested = (rec) => rec.kind === 'HPB' || rec.kind === 'ZPB' || rec.kind === 'absent';
+export const isVur = (rec) => isRequested(rec) || rec.kind === 'forfeitLoss';
+
+/** Čl. 16.2.5: volna na žádost, po kterých už následují jen VUR nebo nic. Soupeřům se počítají jako remíza. */
+export const finalByes = (recs) => recs.map((rec, i) => isRequested(rec) && recs.slice(i + 1).every(isVur));
+
+/** Popisek pořadí; při shodě rozsah míst. */
+export function rankLabel(rows, i) {
+  const r = rows[i];
+  if (!r.tied) return `${r.rank}.`;
+  const same = rows.filter((x) => x.rank === r.rank).length;
+  return same > 1 ? `${r.rank}.–${r.rank + same - 1}.` : `${r.rank}.`;
+}
+
 /**
  * Data pro pomocná hodnocení po kole R.
  */
@@ -74,9 +89,6 @@ export function tiebreakData(t, R) {
     recs.set(id, arr);
     score.set(id, s);
   }
-  // čl. 16.1–16.2: kategorie neodehraných kol
-  const isRequested = (rec) => rec.kind === 'HPB' || rec.kind === 'ZPB' || rec.kind === 'absent';
-  const isVur = (rec) => isRequested(rec) || rec.kind === 'forfeitLoss';
   const rr = isRoundRobin(t);
   const played = (rec) => rec.kind === 'game' && !rec.pending;
   const isForfeit = (rec) => rec.kind === 'forfeitWin' || rec.kind === 'forfeitLoss';
@@ -85,15 +97,9 @@ export function tiebreakData(t, R) {
   // partie pro hodnocení typu B: v turnaji každý s každým i kontumační výhry (čl. 15.2)
   const typeB = (rec) => played(rec) || (rr && rec.kind === 'forfeitWin' && !!rec.opp);
   const adjusted = new Map();
-  const cat5 = new Map();
   for (const id of ids) {
     const arr = recs.get(id);
-    const flags = arr.map((rec, i) => {
-      if (!isRequested(rec)) return false;
-      for (let j = i + 1; j < arr.length; j++) if (!isVur(arr[j])) return false;
-      return true; // následují jen VUR nebo je to poslední kolo
-    });
-    cat5.set(id, flags);
+    const flags = finalByes(arr);
     let s = 0;
     arr.forEach((rec, i) => {
       if (rec.pending) return;
