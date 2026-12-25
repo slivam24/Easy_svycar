@@ -1,9 +1,9 @@
 // Uživatelské rozhraní soutěží družstev.
 
-import { TITLES, fmtPts } from './model.js';
+import { TITLES, fmtPts, lastFinishedRound } from './model.js';
 import {
   TEAM_TIEBREAKS, TEAM_TB_SR_RR, TEAM_TB_SR_SWISS, teamTiebreaksFor, newTeam, newRosterPlayer, teamById,
-  rosterPlayer, teamStrength, renumberTeams, drawTeamNumbers, teamNumbersByStrength, matchBoards, defaultBoards, hasResult,
+  rosterPlayer, teamStrength, renumberTeams, drawTeamNumbers, teamNumbersByStrength, matchBoards, defaultBoards, hasResult, needsConfirm,
   boardResult, homeIsWhite, matchScore, matchOverride, teamRecord, pendingMatches, generateTeamRoundRobin,
   pairNextTeamRound, teamStandings, teamWithdrawal, playerResults,
 } from './team.js';
@@ -427,6 +427,8 @@ function boardsEditor(t, m, i) {
         ${btn('+-', '+ : −')}${btn('-+', '− : +')}${btn('--', '− : −')}</div>`}
     </div>`;
   }).join('')}
+    ${needsConfirm(t, m) ? `<p>Chybí soupiska. Doplňte ji v části Družstva, nebo potvrďte, že se utkání nehrálo.
+      <button data-confirm="${i}">Potvrdit kontumaci</button></p>` : ''}
     <p class="muted small">Výsledky jsou z pohledu domácích (${esc(home.name)}). Bílé: domácí na lichých šachovnicích (SŘ čl. 3.4.1).</p>
   </div>`;
 }
@@ -449,6 +451,11 @@ function bindRound(t, r) {
     C.save();
     renderMatches();
   }));
+  C.view.querySelector('[data-confirm]')?.addEventListener('click', (e) => {
+    materialize(rd.matches[Number(e.target.dataset.confirm)]);
+    C.save();
+    renderMatches();
+  });
   C.view.querySelectorAll('select[data-side]').forEach((s) => s.addEventListener('change', () => {
     const m = rd.matches[Number(s.dataset.m)];
     const board = materialize(m)[Number(s.dataset.bd)];
@@ -508,7 +515,7 @@ const tbCell = (c, row) => (c === 'EDE' || c === 'TOP' ? (row.used.includes(c) ?
 function renderTeamStandings() {
   const t = T();
   const R = t.roundsData.length;
-  const done = R && pendingMatches(t, R) ? R - 1 : R;
+  const done = lastFinishedRound(t, pendingMatches);
   const { after } = C.parseHash();
   const upTo = after && after <= R ? after : done;
   const codes = t.tiebreaks.filter((c) => TEAM_TIEBREAKS[c]);

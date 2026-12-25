@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.3',
+    date: '2026-12-25',
+    title: 'Opravy pořadí',
+    items: [
+      'Družstva: utkání družstva bez soupisky se nepočítá jako dohrané, dokud kontumaci nepotvrdíte v detailu utkání. Když nenastoupí nikdo, nedostane body žádné družstvo.',
+      'Každý s každým: nadpis pořadí ukazuje kolo, které je opravdu dohrané.',
+    ],
+  },
+  {
     version: '1.6.2',
     date: '2026-12-25',
     title: 'Spolehlivější synchronizace',
@@ -205,7 +214,8 @@ const GUIDE = [
       <li>V části <b>Družstva</b> přidejte družstva a klepnutím na název otevřete soupisku. Pořadí na soupisce určuje výchozí
         sestavu od 1. šachovnice; měnit ho jde šipkami ↑ ↓. Celou soupisku jde vložit najednou.</li>
       <li>V části <b>Utkání</b> klepněte na utkání: otevře se sestava po šachovnicích. Hráče na šachovnici jde změnit
-        výběrem ze soupisky; neobsazená šachovnice se počítá jako kontumace.</li>
+        výběrem ze soupisky; neobsazená šachovnice se počítá jako kontumace. Když družstvo nemá soupisku a nenastoupilo,
+        klepněte v utkání na <b>Potvrdit kontumaci</b>.</li>
       <li>Výsledky se zadávají z pohledu domácích (družstvo uvedené první). Domácí mají bílé na lichých šachovnicích.</li>
       <li>Družstvo, které vystoupí, označte v jeho detailu tlačítkem <b>Družstvo vystoupilo</b>. Ve švýcaru se dál nelosuje;
         v soutěži každý s každým aplikace zbylá utkání kontumuje nebo všechna jeho utkání anuluje podle SŘ čl. 5.3.6.</li>

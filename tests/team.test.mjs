@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   newTeamTournament, newTeam, newRosterPlayer, generateTeamRoundRobin, pairNextTeamRound, teamRecord,
   teamTotals, teamStandings, matchScore, boardResult, homeIsWhite, pendingMatches, teamWithdrawal,
-  playerResults, renumberTeams,
+  playerResults, renumberTeams, defaultBoards,
 } from '../js/team.js';
+import { lastFinishedRound } from '../js/model.js';
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -59,6 +60,34 @@ test('neobsazená šachovnice je kontumace pro soupeře', () => {
   assert.equal(boardResult({ hp: null, ap: 2, result: null }), '-+');
   assert.equal(boardResult({ hp: null, ap: null, result: null }), '--');
   assert.equal(boardResult({ hp: 1, ap: 2, result: null }), null);
+});
+
+test('družstva bez soupisky: utkání je nedohrané, dokud se kontumace nepotvrdí', () => {
+  const t = build(4);
+  t.teams[0].roster = [];
+  t.teams[1].roster = [];
+  generateTeamRoundRobin(t);
+  assert.ok(teamStandings(t).every((r) => r.mp === 0 && r.gp === 0));
+  t.roundsData.forEach((rd, i) => assert.equal(pendingMatches(t, i + 1), 2));
+  // bez soupisky jsou a, b; po rozpisu mají nejvyšší čísla
+  const [c, , a, b] = t.teams.map((x) => x.id);
+  const between = (x, y) => t.roundsData.flatMap((rd) => rd.matches).find((m) => [m.home, m.away].includes(x) && [m.home, m.away].includes(y));
+  for (const m of [between(a, b), between(a, c)]) m.boards = defaultBoards(t, m);
+  assert.equal(teamTotals(t, a).mp, 0); // nenastoupil nikdo, pak jen soupeř
+  assert.equal(teamTotals(t, b).mp, 0);
+  assert.deepEqual(teamTotals(t, c), { mp: 3, gp: 4, wins: 4 });
+});
+
+test('poslední dohrané kolo: rozpis dopředu se nepočítá, odložené utkání nevadí', () => {
+  const t = build(4);
+  generateTeamRoundRobin(t);
+  assert.equal(lastFinishedRound(t, pendingMatches), 0);
+  const play = (r) => t.roundsData[r - 1].matches.forEach((m) => setBoards(t, r, m.home, ['1-0', '1-0', '1-0', '1-0']));
+  play(1);
+  assert.equal(lastFinishedRound(t, pendingMatches), 1);
+  play(2);
+  t.roundsData[0].matches[0].boards = null;
+  assert.equal(lastFinishedRound(t, pendingMatches), 2);
 });
 
 test('SŘ 5.3.6: odstoupení po polovině utkání – zbývající kontumace; dříve – anulování', () => {
