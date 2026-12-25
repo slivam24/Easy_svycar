@@ -13,6 +13,7 @@ const cmp = (a, b) => {
 test('verze v seznamu změn odpovídá package.json', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
   assert.equal(VERSION, pkg.version);
+  assert.ok(readFileSync(new URL('../sw.js', import.meta.url), 'utf8').includes(`'svycar-${VERSION}'`), 'CACHE v sw.js');
 });
 
 test('seznam změn je seřazený od nejnovější verze a má platná data', () => {

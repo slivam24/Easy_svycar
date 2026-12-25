@@ -2,15 +2,19 @@
 // Načtení: z TRF vznikne turnaj v našem modelu. Uložení: zpráva pro zápočet na FIDE
 // a výměna dat s jinými programy (např. kontrola losování programem bbpPairings / JaVaFo).
 
-import { newTournament, roundRecord, scoreAfter, POINTS_DEFAULT } from './model.js';
+import { newTournament, roundRecord, scoreAfter, isAvailable, POINTS_DEFAULT, TIEBREAKS_SR_RR } from './model.js';
+import { roundRobinRounds } from './roundrobin.js';
 import { computeStandings } from './tiebreaks.js';
 
 const col = (line, from, to) => (line.length >= from ? line.slice(from - 1, to).trim() : '');
 
+// TRF odstoupení nezná, zapisujeme ho jako komentář (jiné programy ho přeskočí).
+const WITHDRAWN = /^### odstoupil (\d+) od kola (\d+)/;
+
 /** Rozloží TRF na jednoduchou strukturu. */
 export function parseTRF(text) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const out = { header: {}, players: [], rounds: null, initialColour: null, points: {} };
+  const out = { header: {}, players: [], rounds: null, initialColour: null, points: {}, withdrawn: {} };
   for (const line of lines) {
     const code = line.slice(0, 3);
     if (code === '001') {
@@ -46,6 +50,9 @@ export function parseTRF(text) {
       const v = line.slice(3).toLowerCase();
       if (v.includes('white1')) out.initialColour = 'W';
       else if (v.includes('black1')) out.initialColour = 'B';
+    } else if (code === '###') {
+      const m = line.match(WITHDRAWN);
+      if (m) out.withdrawn[m[1]] = Number(m[2]);
     } else if (/^BB[WDLZFU]$/.test(code)) {
       out.points[code[2]] = Number(line.slice(3).trim());
     } else if (/^\d{3}$/.test(code)) {
@@ -66,8 +73,8 @@ export function trfToTournament(text) {
     name: h['012'] || 'Turnaj z TRF',
     city: h['022'] || '',
     fed: h['032'] || '',
-    dateFrom: h['042'] || '',
-    dateTo: h['052'] || '',
+    dateFrom: trfToIso(h['042']),
+    dateTo: trfToIso(h['052']),
     arbiter: h['102'] || '',
     deputy: h['112'] || '',
     timeControl: h['122'] || '',
@@ -91,8 +98,8 @@ export function trfToTournament(text) {
     club: '',
     birth: p.birth,
     sex: p.sex === 'w' || p.sex === 'f' ? 'f' : p.sex === 'm' ? 'm' : '',
-    status: 'active',
-    withdrawnFrom: null,
+    status: trf.withdrawn[p.tpn] ? 'withdrawn' : 'active',
+    withdrawnFrom: trf.withdrawn[p.tpn] || null,
   }));
   const maxR = Math.max(0, ...players.map((p) => p.results.length));
   // kola s alespoň jednou partií nebo volnem z losování
@@ -130,10 +137,16 @@ export function trfToTournament(text) {
     for (const p of players) {
       const x = p.results[r - 1];
       const type = x && { H: 'HPB', F: 'FPB', Z: 'ZPB', '-': 'ZPB' }[x.code];
-      if (type) (t.requests[r] ||= {})[p.tpn] = type;
+      if (type && !trf.withdrawn[p.tpn]) (t.requests[r] ||= {})[p.tpn] = type;
     }
   }
-  t.rounds = Math.max(trf.rounds || 0, maxR, paired + 1);
+  t.rounds = Math.max(trf.rounds || paired + 1, maxR);
+  // každý s každým jen s úplným rozpisem (nebo před ním): zbytek neúplného by nešel dolosovat
+  const cycles = /double|dvoukol/i.test(h['092']) ? 2 : 1;
+  if (/round.?robin/i.test(h['092']) && (!paired || paired === roundRobinRounds(players.length, cycles))) {
+    Object.assign(t, { system: 'rr', cycles, tiebreaks: [...TIEBREAKS_SR_RR] });
+    for (const rd of t.roundsData) for (const b of rd.byes) b.type = 'RRB';
+  }
   t.initialColour = trf.initialColour || inferInitialColour(players);
   if (t.roundsData.length >= 1) t.tpnFrozen = true;
   return t;
@@ -174,7 +187,10 @@ function fmtTrfPoints(x) {
   return (Math.round(x * 10) / 10).toFixed(1);
 }
 
+const trfToIso = (d) => (/^\d{4}\/\d{2}\/\d{2}$/.test(d || '') ? d.replace(/\//g, '-') : d || '');
 const isoToTrf = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.replace(/-/g, '/') : d || '');
+
+const isOut = (p) => p.status === 'withdrawn' && p.withdrawnFrom;
 
 /** Uloží turnaj do TRF-16. */
 export function tournamentToTRF(t) {
@@ -183,6 +199,9 @@ export function tournamentToTRF(t) {
   const rankOf = new Map(standings.map((s) => [s.player.id, s.rank]));
   const tpnOf = new Map(t.players.map((p) => [p.id, p.tpn]));
   const lines = [];
+  // Kdo příští kolo nehraje, musí být v TRF vidět, jinak by ho jiný program nasadil. Volna na
+  // vzdálenější kola ne: bbpPairings by podle nich špatně spočítal odehraná kola.
+  const next = t.system !== 'rr' && R < t.rounds ? R + 1 : 0;
   const hdr = (code, v) => v && lines.push(`${code} ${v}`);
   hdr('012', t.name);
   hdr('022', t.city);
@@ -212,8 +231,10 @@ export function tournamentToTRF(t) {
       const rec = roundRecord(t, p.id, r);
       line += '  ' + trfBlock(t, rec, tpnOf);
     }
+    if (next && !isAvailable(t, p, next)) line += '  ' + trfBlock(t, { kind: (!isOut(p) && t.requests[next]?.[p.id]) || 'ZPB' }, tpnOf);
     lines.push(line);
   }
+  for (const p of t.players) if (isOut(p)) lines.push(`### odstoupil ${p.tpn} od kola ${p.withdrawnFrom}`);
   lines.push(`XXR ${t.rounds}`);
   if (t.initialColour) lines.push(`XXC ${t.initialColour === 'W' ? 'white1' : 'black1'}`);
   return lines.join('\n') + '\n';

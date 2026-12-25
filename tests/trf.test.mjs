@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newTournament, newPlayer, renumber, pairNextRound, roundRecord } from '../js/model.js';
+import { newTournament, newPlayer, renumber, pairNextRound, roundRecord, generateRoundRobin, pendingGames } from '../js/model.js';
+import { computeStandings } from '../js/tiebreaks.js';
 import { tournamentToTRF, trfToTournament, parseTRF } from '../js/trf.js';
 
 function rng(seed) {
@@ -69,4 +70,41 @@ test('TRF: po načtení jde vylosovat další kolo stejně jako v původním tur
   const got = back.roundsData[back.roundsData.length - 1].pairs.map((g) => `${g.white}-${g.black}`).sort();
   const exp = lastPairs.pairs.map((g) => `${tpn.get(g.white)}-${tpn.get(g.black)}`).sort();
   assert.deepEqual(got, exp);
+});
+
+test('TRF: zachová odstoupení, volno v příštím kole, datum a počet kol', () => {
+  const t = simulate(12, 4, 5);
+  t.rounds = 7;
+  Object.assign(t, { dateFrom: '2026-01-05', dateTo: '2026-01-11' });
+  const [out, hpb, later] = t.players;
+  Object.assign(out, { status: 'withdrawn', withdrawnFrom: 5 });
+  t.requests = { 5: { [hpb.id]: 'HPB', [out.id]: 'HPB' }, 6: { [later.id]: 'ZPB' } };
+  const text = tournamentToTRF(t);
+  const results = parseTRF(text).players.map((p) => p.results);
+  assert.equal(results[out.tpn - 1][4].code, 'Z');
+  assert.equal(results[hpb.tpn - 1][4].code, 'H');
+  assert.ok(results.every((r) => r.length <= 5)); // bbpPairings: nejvýš jedno kolo dopředu
+  const back = trfToTournament(text);
+  assert.deepEqual([back.dateFrom, back.dateTo, back.rounds, back.system], ['2026-01-05', '2026-01-11', 7, 'dutch']);
+  assert.deepEqual(back.players.filter((p) => p.status === 'withdrawn').map((p) => [p.tpn, p.withdrawnFrom]), [[out.tpn, 5]]);
+  assert.deepEqual(back.requests, { 5: { [hpb.tpn]: 'HPB' } });
+  t.rounds = 4;
+  assert.equal(trfToTournament(tournamentToTRF(t)).rounds, 4);
+});
+
+test('TRF: každý s každým zůstane každý s každým i s odstoupením a stejným pořadím', () => {
+  for (const [n, cycles] of [[7, 1], [6, 2]]) {
+    const t = newTournament({ system: 'rr', cycles, tiebreaks: ['SB', 'DE', 'TOP'] });
+    for (let i = 0; i < n; i++) t.players.push(newPlayer(t, { name: `P${i}`, rating: 2000 - i }));
+    generateRoundRobin(t);
+    const r = rng(n);
+    t.roundsData.slice(0, -2).forEach((rd) => rd.pairs.forEach((g) => (g.result = r() < 0.5 ? '1-0' : '½-½')));
+    Object.assign(t.players[2], { status: 'withdrawn', withdrawnFrom: t.rounds - 1 });
+    const back = trfToTournament(tournamentToTRF(t));
+    assert.deepEqual([back.system, back.cycles, back.rounds], ['rr', cycles, t.rounds]);
+    assert.equal(back.players[2].withdrawnFrom, t.rounds - 1);
+    const table = (x) => computeStandings(x, x.rounds).map((s) => [s.rank, s.player.tpn, s.points]);
+    assert.deepEqual(table(back), table(t));
+    for (let k = 1; k <= t.rounds; k++) assert.equal(pendingGames(back, k), pendingGames(t, k));
+  }
 });

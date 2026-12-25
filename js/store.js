@@ -29,6 +29,10 @@ export function loadTournament(id) {
   return read(KEY(id), null);
 }
 
+let onSave = () => {};
+/** Zavolá cb(ok) po každém uložení turnaje. */
+export const onSaved = (cb) => (onSave = cb);
+
 export function saveTournament(t) {
   t.updated = new Date().toISOString();
   const ok = write(KEY(t.id), t);
@@ -44,6 +48,7 @@ export function saveTournament(t) {
     updated: t.updated,
   });
   write(INDEX, idx);
+  onSave(ok);
   return ok;
 }
 

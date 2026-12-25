@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.4',
+    date: '2026-12-25',
+    title: 'TRF, ukládání a aktualizace',
+    items: [
+      'TRF: po načtení zůstane odstoupení hráčů, systém každý s každým i datum turnaje. Soubor obsahuje i to, kdo nehraje příští kolo.',
+      'Když se změny nepodaří uložit, zůstane nahoře upozornění, dokud se uložení nepovede.',
+      'Aktualizace aplikace se stáhne celá najednou, aby se nesmíchala stará a nová verze.',
+    ],
+  },
+  {
     version: '1.6.3',
     date: '2026-12-25',
     title: 'Opravy pořadí',
@@ -249,7 +259,8 @@ const GUIDE = [
       <li>Turnaje jsou uložené jen v tomto prohlížeči. Když vymažete data prohlížeče nebo změníte zařízení, o turnaj přijdete –
         proto si v části <b>Sdílení</b> stahujte <b>zálohu (.json)</b>.</li>
       <li>Zálohu nebo soubor TRF z jiného programu načtete na úvodní stránce v části <b>Načíst turnaj</b>.</li>
-      <li><b>Stáhnout TRF</b> vytvoří zprávu pro FIDE (TRF-16). Hodí se i ke kontrole losování nezávislým programem.</li>
+      <li><b>Stáhnout TRF</b> vytvoří zprávu pro FIDE (TRF-16). Hodí se i ke kontrole losování nezávislým programem.
+        Úplný přenos turnaje umí jen záloha: TRF neobsahuje například kluby, pomocná hodnocení a volna na vzdálenější kola.</li>
     </ul>`],
   ['Instalace a práce bez internetu', `
     <ul>
