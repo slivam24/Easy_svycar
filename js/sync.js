@@ -83,10 +83,12 @@ let lastMs = 0;
 let counter = 0;
 /** Zapamatuje si razítko z jiného zařízení, aby naše další razítka byla novější. */
 export function observe(ts) {
-  const ms = parseInt(String(ts).slice(0, 9), 36);
-  if (ms > lastMs) {
+  const [time, order] = String(ts).split('.');
+  const ms = parseInt(time, 36);
+  const c = parseInt(order, 36) || 0;
+  if (ms > lastMs || (ms === lastMs && c > counter)) {
     lastMs = ms;
-    counter = 0;
+    counter = c;
   }
 }
 
@@ -104,6 +106,20 @@ export function stamp(device) {
 }
 
 // ------------------------------------------------------------------ rozdíly a slučování
+// Hráči a družstva mají v cestě místo pořadí v seznamu své id ('#5'), aby souběžně přidaní nezmizeli.
+const KEYED = new Set(['players', 'teams']);
+const idKey = (x) => `#${x.id}`;
+const isRound = (path) => path[0] === 'roundsData' && path.length === 2;
+
+/**
+ * Údaj o kole, ke kterému změna patří: u výsledku označení kola (rid), u nového kola označení
+ * předchozího kola (prev). Změna k mezitím zrušenému losování se tak nepoužije.
+ */
+function roundTag(rounds, path) {
+  if (path[0] !== 'roundsData' || path.length < 2) return {};
+  return path.length > 2 ? { rid: rounds?.[path[1]]?.rid } : { prev: rounds?.[path[1] - 1]?.rid };
+}
+
 /** Změny mezi dvěma stavy turnaje: [{ p: cesta, v: hodnota }] (v === undefined = smazat). */
 export function diffOps(prev, next, path = [], out = []) {
   // nově vylosované kolo (jiné rid) se nahradí celé, aby přebilo výsledky starého losování
@@ -111,6 +127,8 @@ export function diffOps(prev, next, path = [], out = []) {
     out.push({ p: path, v: clone(next) });
     return out;
   }
+  // volna v kole po jednotlivých hráčích, i když je to první volno v tom kole
+  if (path.length === 2 && path[0] === 'requests' && prev === undefined && isObj(next)) prev = {};
   if (isObj(prev) && isObj(next)) {
     const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
     for (const k of keys) {
@@ -119,40 +137,78 @@ export function diffOps(prev, next, path = [], out = []) {
     }
     return out;
   }
-  if (Array.isArray(prev) && Array.isArray(next) && prev.length === next.length) {
-    for (let i = 0; i < prev.length; i++) diffOps(prev[i], next[i], [...path, i], out);
-    return out;
+  if (Array.isArray(prev) && Array.isArray(next)) {
+    if (path.length === 1 && KEYED.has(path[0])) {
+      const before = new Map(prev.map((x) => [x.id, x]));
+      for (const x of next) {
+        diffOps(before.get(x.id), x, [...path, idKey(x)], out);
+        before.delete(x.id);
+      }
+      for (const x of before.values()) out.push({ p: [...path, idKey(x)], v: undefined });
+      return out;
+    }
+    if (path.length === 1 && path[0] === 'roundsData') {
+      const from = out.length;
+      next.forEach((rd, i) => diffOps(prev[i], rd, [...path, i], out));
+      if (prev.length > next.length) out.push({ p: [...path, next.length], v: undefined });
+      for (const op of out.slice(from)) Object.assign(op, roundTag(next, op.p));
+      return out;
+    }
+    // soupiska se posílá celá: záleží na pořadí a prohození po údajích by hráče pomíchalo
+    if (prev.length === next.length && path.at(-1) !== 'roster') {
+      for (let i = 0; i < prev.length; i++) diffOps(prev[i], next[i], [...path, i], out);
+      return out;
+    }
   }
   if (JSON.stringify(prev) !== JSON.stringify(next)) out.push({ p: path, v: clone(next) });
   return out;
 }
 
+/** Klíč v poli: '#id' → pořadí v seznamu (-1 = není v něm). */
+const slot = (x, k) => (Array.isArray(x) && typeof k === 'string' ? x.findIndex((e) => e && idKey(e) === k) : k);
+
 function getAt(obj, path) {
   let x = obj;
   for (const k of path) {
     if (x === null || typeof x !== 'object') return undefined;
-    x = x[k];
+    x = x[slot(x, k)];
   }
   return x;
 }
 
+/** @returns {boolean} false = místo pro hodnotu neexistuje (např. smazaný hráč, zrušené kolo) */
 function setAt(obj, path, value) {
   if (!path.length) {
     for (const k of Object.keys(obj)) if (!LOCAL_KEYS.has(k)) delete obj[k];
     for (const [k, v] of Object.entries(value || {})) if (!LOCAL_KEYS.has(k)) obj[k] = clone(v);
-    return;
+    return true;
   }
   let x = obj;
   for (let i = 0; i < path.length - 1; i++) {
-    const k = path[i];
-    if (x[k] === null || typeof x[k] !== 'object') x[k] = typeof path[i + 1] === 'number' ? [] : {};
+    const k = slot(x, path[i]);
+    if (x[k] === undefined && !Array.isArray(x)) x[k] = typeof path[i + 1] === 'number' || KEYED.has(path[i]) ? [] : {};
     x = x[k];
+    if (x === null || typeof x !== 'object') return false;
   }
-  const last = path[path.length - 1];
+  const key = path[path.length - 1];
+  const last = slot(x, key);
+  if (last !== key) {
+    if (value === undefined) {
+      if (last >= 0) x.splice(last, 1);
+    } else x[last < 0 ? x.length : last] = clone(value);
+    return true;
+  }
+  if (isRound(path)) {
+    if (value !== undefined && last > x.length) return false;
+    // další kola se losovala podle tohoto, bez něj neplatí
+    if (value === undefined || x[last]?.rid !== value.rid) x.length = Math.min(x.length, last);
+    if (value === undefined) return true;
+  }
   if (value === undefined) {
     if (Array.isArray(x)) x[last] = null;
     else delete x[last];
   } else x[last] = clone(value);
+  return true;
 }
 
 /**
@@ -174,12 +230,27 @@ export function applyOps(t, ops) {
       }
     }
     if (stale) continue;
-    setAt(t, op.p, op.v);
-    clock[key] = op.ts;
-    const prefix = key.slice(0, -1);
-    for (const k of Object.keys(clock)) {
-      if (k !== key && k.startsWith(op.p.length ? `${prefix},` : '[') && clock[k] < op.ts) delete clock[k];
+    const here = roundTag(t.roundsData, op.p);
+    if (op.rid && op.rid !== here.rid) continue;
+    if (op.prev && op.prev !== here.prev) continue;
+    const otherRound = isRound(op.p) && getAt(t, op.p)?.rid !== op.v?.rid;
+    // novější změny uvnitř nahrazované hodnoty zachovat, jinak by je starší celek přepsal
+    const prefix = op.p.length ? `${key.slice(0, -1)},` : '[';
+    const inner = Object.keys(clock).filter((k) => k !== key && k.startsWith(prefix));
+    const newer = otherRound ? [] : inner.filter((k) => clock[k] > op.ts)
+      .map((k) => ({ k, p: JSON.parse(k), ts: clock[k] })).map((o) => ({ ...o, v: clone(getAt(t, o.p)) }))
+      .sort((a, b) => a.p.length - b.p.length);
+    if (!setAt(t, op.p, op.v)) continue;
+    for (const k of inner) delete clock[k];
+    // s kolem zmizela i všechna další, ať jejich hodiny neblokují nově vylosovaná
+    if (otherRound) {
+      for (const k of Object.keys(clock)) {
+        const p = JSON.parse(k);
+        if (p[0] === 'roundsData' && p[1] > op.p[1]) delete clock[k];
+      }
     }
+    clock[key] = op.ts;
+    for (const o of newer) if (setAt(t, o.p, o.v)) clock[o.k] = o.ts;
     applied++;
   }
   return applied;
@@ -194,7 +265,10 @@ export function snapshot(t) {
 export function mergeSnapshot(t, snap) {
   const ops = Object.entries(snap.clock || {}).map(([k, ts]) => {
     const p = JSON.parse(k);
-    return { p, v: getAt(snap.t, p), ts };
+    const v = getAt(snap.t, p);
+    // hodiny z verze 1.6.1 a starší měly u hráčů a družstev pořadí v seznamu
+    if (KEYED.has(p[0]) && typeof p[1] === 'number' && snap.t[p[0]]?.[p[1]]) p[1] = idKey(snap.t[p[0]][p[1]]);
+    return { p, v, ts, ...roundTag(snap.t.roundsData, p) };
   });
   return applyOps(t, ops);
 }
@@ -289,7 +363,10 @@ export class Channel {
       this.delay = 4000;
       this.onStatus?.('online');
     };
-    es.onmessage = async (ev) => {
+    // zprávy zpracovat po jedné: dešifrování kratší zprávy by jinak předběhlo delší
+    let queue = Promise.resolve();
+    es.onmessage = (ev) => (queue = queue.then(() => receive(ev)).catch(() => {}));
+    const receive = async (ev) => {
       let data;
       try {
         data = JSON.parse(ev.data);

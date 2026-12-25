@@ -5,11 +5,14 @@ import {
   shareable, Channel, randomId,
 } from './sync.js';
 import qrcode from './vendor/qrcode.js';
+import { renumber } from './model.js';
+import { isTeam, renumberTeams } from './team.js';
 import { saveTournament, loadTournament, listTournaments } from './store.js';
 
 let C = null;
 let chan = null;
-let chanId = null;
+let chanId = null; // otevřený sdílený turnaj, i když je synchronizace vypnutá
+let attached = null;
 let baseline = null;
 let sendTimer = null;
 let firstQueued = 0;
@@ -17,7 +20,9 @@ let status = 'off';
 let deferred = false;
 let joinChan = null;
 let blockedUntil = 0; // po odmítnutí serverem (limit zpráv) chvíli neposílat
+let asking = false;
 const helloTimers = new Map();
+const KEPT = 11 * 3600 * 1000; // server drží zprávy 12 hodin
 
 export { parseJoin };
 
@@ -32,7 +37,12 @@ export function initSync(ctx) {
       }
     }, 50);
   });
-  setInterval(() => flush(), 20000);
+  // zamknutý telefon nebo přepnutá aplikace: neodeslané změny poslat hned
+  document.addEventListener('visibilitychange', () => document.hidden && flush());
+  setInterval(() => {
+    flush();
+    askState();
+  }, 20000);
 }
 
 const cur = () => C.getT();
@@ -87,40 +97,85 @@ function setStatus(s) {
 
 /** Zapne nebo vypne spojení podle otevřeného turnaje. */
 export function attach(t) {
-  if (!t || !t.sync?.enabled) {
+  if (!t?.sync) {
     detach();
     setStatus('off');
     return;
   }
-  if (chan && chanId === t.id) return;
+  if (chanId === t.id && !!chan === t.sync.enabled) return;
   detach();
   chanId = t.id;
+  attached = t;
+  // naše další změny musí být novější než ty uložené, i od zařízení s hodinami napřed
+  Object.values(t._clock || {}).forEach(observe);
   if (!t._clock || !Object.keys(t._clock).length) t._clock = { '[]': stamp(t.sync.device) };
   baseline = shareable(t);
+  if (!t.sync.enabled) {
+    setStatus('off');
+    return;
+  }
   chan = new Channel({
     server: t.sync.server, topic: t.sync.topic, key: t.sync.key, since: t.sync.last || 'all',
-    onMessage, onStatus: setStatus,
+    onMessage,
+    onStatus: (s) => {
+      setStatus(s);
+      if (s === 'online') askState();
+    },
   });
   chan.start();
-  // po delší přestávce (server drží zprávy 12 hodin) si vyžádat celý stav od ostatních
-  if (!t.sync.seenAt || Date.now() - t.sync.seenAt > 11 * 3600 * 1000) sendMsg({ k: 'hello', hid: randomId(8) }).catch(() => {});
   flush();
 }
 
 function detach() {
-  chan?.stop();
+  const ch = chan;
+  ch?.stop();
   chan = null;
   chanId = null;
+  if (ch) flush(attached, ch); // nečekat, až se turnaj znovu otevře
+  attached = null;
   clearTimeout(sendTimer);
   for (const tm of helloTimers.values()) clearTimeout(tm);
   helloTimers.clear();
 }
 
-async function sendMsg(obj) {
-  const t = cur();
-  if (!chan || !t) throw new Error('Synchronizace není připojená.');
-  await chan.send({ ...obj, f: t.sync.device, tid: t.id });
+async function sendMsg(obj, t = cur(), ch = chan) {
+  if (!ch || !t) throw new Error('Synchronizace není připojená.');
+  await ch.send({ ...obj, f: t.sync.device, tid: t.id });
 }
+
+/** Server odmítl zprávu kvůli limitu: chvíli neposílat. */
+function limited(err) {
+  if (err.status !== 429) return false;
+  blockedUntil = Date.now() + 5 * 60 * 1000;
+  return true;
+}
+
+/**
+ * Po přestávce delší, než jak dlouho server drží zprávy, si vyžádá celý stav od ostatních. Volá se při
+ * každém připojení a pak pravidelně, dokud se žádost neodešle.
+ */
+async function askState() {
+  const t = cur();
+  if (!chan || !t?.sync || asking || Date.now() < blockedUntil) return;
+  const now = Date.now();
+  if (now - (t.sync.seenAt || 0) > KEPT) t.sync.needState = true;
+  if (!t.sync.needState || now - (t.sync.askedAt || 0) <= KEPT) return;
+  asking = true;
+  try {
+    await sendMsg({ k: 'hello', hid: randomId(8) });
+    if (cur() === t) {
+      t.sync.askedAt = now;
+      saveTournament(t);
+    }
+  } catch (err) {
+    limited(err);
+  } finally {
+    asking = false;
+  }
+}
+
+/** Po sloučení cizích změn srovná startovní čísla a pořadí v seznamu. */
+const settle = (t) => (isTeam(t) ? renumberTeams(t) : renumber(t));
 
 /** Převezme do otevřeného turnaje stav, který uložila jiná karta prohlížeče. */
 export function adoptStored(fresh) {
@@ -142,7 +197,7 @@ export function adoptStored(fresh) {
 /** Zavolat po každé místní změně (uložení). */
 export function localChange() {
   const t = cur();
-  if (!t?.sync?.enabled || chanId !== t.id || !baseline) return;
+  if (!t?.sync || chanId !== t.id || !baseline) return;
   const ops = diffOps(baseline, shareable(t));
   if (!ops.length) return;
   const stamped = ops.map((o) => ({ ...o, ts: stamp(t.sync.device) }));
@@ -150,7 +205,7 @@ export function localChange() {
   baseline = shareable(t);
   (t.sync.outbox ||= []).push(...stamped);
   saveTournament(t);
-  schedule();
+  if (chan) schedule(); // při vypnuté synchronizaci změny počkají ve frontě
 }
 
 function schedule() {
@@ -158,16 +213,16 @@ function schedule() {
   clearTimeout(sendTimer);
   // dávka: počkat 6 s na další změny, nejdéle 15 s (veřejný server má denní limit zpráv)
   const wait = Date.now() - firstQueued > 15000 ? 0 : 6000;
-  sendTimer = setTimeout(flush, wait);
+  sendTimer = setTimeout(() => flush(), wait);
   setStatus(status);
 }
 
 let flushing = false;
-async function flush() {
-  const t = cur();
-  if (flushing || !chan || !t?.sync?.enabled || !t.sync.outbox?.length || Date.now() < blockedUntil) return;
+async function flush(t = cur(), ch = chan) {
+  if (flushing || !ch || !t?.sync?.enabled || !t.sync.outbox?.length || Date.now() < blockedUntil) return;
   flushing = true;
   firstQueued = 0;
+  let rest = null;
   const latest = new Map();
   const sent = new Set();
   for (const op of t.sync.outbox) {
@@ -175,20 +230,24 @@ async function flush() {
     sent.add(op.ts);
   }
   try {
-    await sendMsg({ k: 'ops', ops: [...latest.values()] });
-    // frontu mezitím mohla vyměnit jiná karta, proto podle razítek
-    t.sync.outbox = t.sync.outbox.filter((op) => !sent.has(op.ts));
-    saveTournament(t);
-    setStatus('online');
+    await sendMsg({ k: 'ops', ops: [...latest.values()] }, t, ch);
+    // turnaj mezitím mohl být zavřený, znovu otevřený, smazaný nebo změněný v jiné kartě
+    const now = cur()?.id === t.id ? cur() : loadTournament(t.id);
+    if (now?.sync) {
+      now.sync.outbox = now.sync.outbox.filter((op) => !sent.has(op.ts));
+      saveTournament(now);
+      if (ch.closed && now.sync.outbox.length) rest = now;
+    }
+    if (ch === chan) setStatus('online');
   } catch (err) {
-    if (err.status === 429) {
-      blockedUntil = Date.now() + 5 * 60 * 1000;
-      setStatus('limited');
+    if (limited(err)) {
+      if (ch === chan) setStatus('limited');
       C.toast('Server synchronizace hlásí limit zpráv. Změny se pošlou za pár minut.');
-    } else setStatus('offline');
+    } else if (ch === chan) setStatus('offline');
   } finally {
     flushing = false;
   }
+  if (rest) await flush(rest, ch); // přibylo během odesílání těsně před zavřením turnaje
 }
 
 function onMessage(msg, ntfyId) {
@@ -217,8 +276,14 @@ function onMessage(msg, ntfyId) {
     helloTimers.delete(msg.re);
     Object.values(msg.s.clock || {}).forEach(observe);
     changed = mergeSnapshot(t, msg.s);
+    delete t.sync.needState;
+    delete t.sync.askedAt;
   }
   baseline = shareable(t);
+  if (changed) {
+    settle(t);
+    localChange();
+  }
   saveTournament(t);
   if (changed) rerender();
 }
@@ -270,6 +335,7 @@ export function renderJoin(j) {
         buffered.forEach((o) => observe(o.ts));
         applyOps(t, buffered);
       }
+      settle(t);
       t.sync = { server: j.server, topic: j.topic, key: j.key, device, enabled: true, last: id, outbox: [], seenAt: Date.now() };
       saveTournament(t);
       stopJoin();

@@ -7,6 +7,18 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.2',
+    date: '2026-12-25',
+    title: 'Spolehlivější synchronizace',
+    items: [
+      'Opraveno: hráči, družstva a volna přidaní současně na dvou zařízeních zůstanou všichni; oprava výsledku nezmizí, když jiné zařízení mezitím vylosuje další kolo.',
+      'Změny provedené při vypnuté synchronizaci se po jejím zapnutí odešlou.',
+      'Změny se odešlou hned při odchodu z turnaje nebo zamknutí telefonu.',
+      'Po delší přestávce si zařízení spolehlivě vyžádá aktuální stav; nevadí ani zařízení s hodinami napřed.',
+      'Synchronizované turnaje: aktualizujte aplikaci na všech zařízeních.',
+    ],
+  },
+  {
     version: '1.6.1',
     date: '2026-12-25',
     title: 'Opravy ukládání a odstoupení',

@@ -60,7 +60,9 @@ v zařízení.
   (lze nastavit i vlastní server ntfy). Obsah je zašifrovaný AES-256-GCM; klíč je jen v odkazu
   pro připojení za znakem `#`, který prohlížeč na žádný server neposílá.
 - Slučují se jednotlivé údaje (např. výsledek jedné partie) podle času změny, takže výsledky
-  zadané souběžně na různých zařízeních se nepřepíšou. Nově vylosované kolo nahradí celé staré.
+  zadané souběžně na různých zařízeních se nepřepíšou. Nově vylosované kolo nahradí celé staré
+  a zruší kola vylosovaná po něm. Soupiska družstva se posílá celá: když ji ve stejnou chvíli upraví
+  dvě zařízení, platí pozdější úprava. Totéž platí pro první zápis do sestav jednoho utkání.
 - Bez internetu se změny ukládají a odešlou se, jakmile je spojení. Server drží zprávy 12 hodin;
   po delší přestávce si zařízení vyžádá celý stav od ostatních.
 - Synchronizace běží, dokud je turnaj na zařízení otevřený.
