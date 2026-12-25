@@ -78,7 +78,7 @@ export function floatHistory(players, cfg) {
   const scoreBefore = new Map();
   for (const p of players) {
     const arr = [];
-    let s = p.initialScore ?? 0;
+    let s = 0;
     for (const h of p.history) {
       arr.push(s);
       s += h.points;
@@ -91,7 +91,7 @@ export function floatHistory(players, cfg) {
       if (h.kind === 'game') {
         const me = scoreBefore.get(p.id)[r];
         const opp = byId.get(h.opp);
-        const os = opp ? scoreBefore.get(opp.id)[r] : h.oppScoreBefore;
+        const os = opp ? scoreBefore.get(opp.id)[r] : undefined;
         if (os === undefined || me === os) return null;
         return me > os ? 'down' : 'up';
       }
@@ -199,7 +199,7 @@ export function pairDutch(input) {
 
   // hráči v pořadí čl. 1.2 (body, startovní číslo)
   const P = input.players.map((p) => {
-    const score = (p.initialScore ?? 0) + p.history.reduce((s, h) => s + h.points, 0);
+    const score = p.history.reduce((s, h) => s + h.points, 0);
     const d = playerPairingData(p, cfg);
     const f = floats.get(p.id);
     const r = p.history.length; // počet předchozích kol
@@ -207,7 +207,7 @@ export function pairDutch(input) {
       ...d,
       id: p.id,
       tpn: p.tpn,
-      score: score + (p.virtual ?? 0),
+      score,
       top: isFinal && score > maxScore / 2,
       floatPrev: r >= 1 ? f[r - 1] : null,
       floatPrev2: r >= 2 ? f[r - 2] : null,

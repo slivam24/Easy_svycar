@@ -16,6 +16,7 @@
 
 import { pairDutch } from './dutch.js';
 import { roundRobinSchedule, roundRobinRounds } from './roundrobin.js';
+import { finalByes, isVur } from './tiebreaks.js';
 import { newTournament, initialOrder, newRoundId, newId, sortByNumber } from './model.js';
 
 export const TEAM_TIEBREAKS = {
@@ -349,28 +350,35 @@ function teamData(t, R) {
   const isForfeit = (rec) => rec.kind === 'forfeitWin' || rec.kind === 'forfeitLoss';
   // utkání pro vzájemná utkání: v soutěži každý s každým i kontumovaná (C.07 čl. 15.2)
   const encounter = (rec) => !rec.pending && !!rec.opp && (rec.kind === 'match' || (rr && isForfeit(rec)));
-  // Buchholz (švýcarský systém): neodehraná kola podle C.07 čl. 16.4 – fiktivní soupeř
+  // Buchholz a SB (švýcarský systém): neodehraná kola podle C.07 čl. 16.4 – fiktivní soupeř.
+  // Remíza ve skóre = polovina šachovnic; pravidla ji pro skóre výslovně neurčují.
   const maxMp = t.matchPoints.draw * t.rounds;
   const maxGp = (t.boards / 2) * t.rounds;
+  const adjusted = new Map(); // body soupeřů s volny na konci turnaje jako remízou (čl. 16.3)
+  for (const team of t.teams) {
+    const late = finalByes(recs.get(team.id)).filter(Boolean).length;
+    const { mp, gp } = tot.get(team.id);
+    adjusted.set(team.id, { mp: mp + late * t.matchPoints.draw, gp: gp + (late * t.boards) / 2 });
+  }
   const bh = new Map();
   for (const team of t.teams) {
     const own = tot.get(team.id);
     const list = recs.get(team.id).filter((rec) => !rec.pending && rec.kind !== 'RRB' && rec.kind !== 'annulled').map((rec) => {
       if (rec.kind === 'match') {
-        const o = tot.get(rec.opp);
+        const o = adjusted.get(rec.opp);
         return { mp: o.mp, gp: o.gp, myGp: rec.gp, vur: false };
       }
       let capMp = maxMp;
       let capGp = maxGp;
       if (isForfeit(rec) && rec.opp) {
-        capMp = tot.get(rec.opp).mp;
-        capGp = tot.get(rec.opp).gp;
+        capMp = adjusted.get(rec.opp).mp;
+        capGp = adjusted.get(rec.opp).gp;
       }
-      return { mp: Math.min(own.mp, capMp), gp: Math.min(own.gp, capGp), myGp: rec.gp, vur: rec.kind === 'forfeitLoss' };
+      return { mp: Math.min(own.mp, capMp), gp: Math.min(own.gp, capGp), myGp: rec.gp, vur: isVur(rec) };
     });
     bh.set(team.id, list);
   }
-  return { recs, tot, encounter, bh };
+  return { recs, tot, encounter, bh, rr };
 }
 
 function cutLowest(list, key) {
@@ -388,7 +396,7 @@ function cutLowest(list, key) {
 }
 
 function teamTbValue(code, id, data) {
-  const { tot, bh, recs, encounter } = data;
+  const { tot, bh, recs, encounter, rr } = data;
   switch (code) {
     case 'GP':
       return tot.get(id).gp;
@@ -401,6 +409,7 @@ function teamTbValue(code, id, data) {
     case 'BH-GP-C1':
       return cutLowest(bh.get(id), 'gp');
     case 'EMGSB':
+      if (!rr) return bh.get(id).reduce((s, x) => s + x.mp * x.myGp, 0);
       return recs.get(id).filter(encounter).reduce((s, r) => s + tot.get(r.opp).mp * r.gp, 0);
     default:
       return 0;

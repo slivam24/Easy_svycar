@@ -7,6 +7,15 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.5',
+    date: '2026-12-25',
+    title: 'Pomocná hodnocení družstev',
+    items: [
+      'Švýcarský systém družstev: Buchholz a Sonneborn-Berger počítají neodehraná utkání podle pravidel FIDE (C.07 čl. 16) stejně jako u jednotlivců. Když některé družstvo odstoupilo nebo mělo volno, pořadí při shodě bodů se může změnit.',
+      'Každý s každým: vytištěné kolo ukazuje kontumace po odstoupení hráče stejně jako obrazovka.',
+    ],
+  },
+  {
     version: '1.6.4',
     date: '2026-12-25',
     title: 'TRF, ukládání a aktualizace',

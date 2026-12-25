@@ -5,7 +5,8 @@ import {
   teamTotals, teamStandings, matchScore, boardResult, homeIsWhite, pendingMatches, teamWithdrawal,
   playerResults, renumberTeams, defaultBoards,
 } from '../js/team.js';
-import { lastFinishedRound } from '../js/model.js';
+import { lastFinishedRound, newTournament, newPlayer, pairNextRound } from '../js/model.js';
+import { computeStandings } from '../js/tiebreaks.js';
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -202,4 +203,44 @@ test('výsledky jednotlivců ze soupisek', () => {
   const first = res.filter((x) => x.boards.every((b) => b === 1));
   assert.ok(first.length > 0);
   assert.ok(res.every((x) => x.games >= 1));
+});
+
+test('C.07 čl. 16: družstva s jednou šachovnicí mají stejný Buchholz a SB jako tentýž turnaj jednotlivců', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = rng(seed * 7919);
+    const n = 14 + (seed % 4);
+    const p = newTournament({ rounds: 6, initialColour: 'W', tiebreaks: ['BH', 'BH-C1', 'SB'] });
+    for (let i = 0; i < n; i++) p.players.push(newPlayer(p, { name: `H${i}`, rating: 2000 - i }));
+    const t = newTeamTournament({
+      system: 'dutch', boards: 1, rounds: 6, matchPoints: { win: 1, draw: 0.5, loss: 0 }, tiebreaks: ['BH-MP', 'BH-GP', 'BH-GP-C1', 'EMGSB'],
+    });
+    for (let i = 0; i < n; i++) t.teams.push(newTeam(t, { name: `H${i}`, tpn: i + 1, roster: [newRosterPlayer(t, { name: `H${i}` })] }));
+    const same = (id) => t.teams[p.players.findIndex((x) => x.id === id)];
+    for (let k = 1; k <= 6; k++) {
+      if (k === 3 || k === 5) {
+        const x = p.players[Math.floor(r() * n)];
+        if (x.status === 'active') for (const y of [x, same(x.id)]) Object.assign(y, { status: 'withdrawn', withdrawnFrom: k });
+      }
+      pairNextRound(p);
+      const rd = p.roundsData[k - 1];
+      for (const g of rd.pairs) g.result = ['1-0', '1-0', '½-½', '½-½', '0-1', '0-1', '+-', '-+'][Math.floor(r() * 8)];
+      t.roundsData.push({
+        matches: rd.pairs.map((g) => ({
+          home: same(g.white).id,
+          away: same(g.black).id,
+          boards: [{
+            hp: g.result === '-+' ? null : same(g.white).roster[0].id,
+            ap: g.result === '+-' ? null : same(g.black).roster[0].id,
+            result: g.result,
+          }],
+        })),
+        byes: rd.byes.map((b) => ({ team: same(b.player).id, type: b.type })),
+      });
+      const rows = new Map(teamStandings(t, k).map((x) => [x.team.id, x.tb]));
+      for (const row of computeStandings(p, k)) {
+        const { BH, 'BH-C1': c1, SB } = row.tb;
+        assert.deepEqual(rows.get(same(row.player.id).id), { 'BH-MP': BH, 'BH-GP': BH, 'BH-GP-C1': c1, EMGSB: SB }, `seed ${seed}, kolo ${k}`);
+      }
+    }
+  }
 });

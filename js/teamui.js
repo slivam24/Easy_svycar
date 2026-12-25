@@ -8,6 +8,7 @@ import {
   pairNextTeamRound, teamStandings, teamWithdrawal, playerResults,
 } from './team.js';
 import { roundRobinRounds } from './roundrobin.js';
+import { rankLabel } from './tiebreaks.js';
 
 let C = null; // pomocné funkce z app.js
 let editingTeam = null;
@@ -503,13 +504,6 @@ function printRound(t, r) {
 }
 
 // ---------------------------------------------------------------- pořadí
-function rankLabel(rows, i) {
-  const r = rows[i];
-  if (!r.tied) return `${r.rank}.`;
-  const same = rows.filter((x) => x.rank === r.rank).length;
-  return same > 1 ? `${r.rank}.–${r.rank + same - 1}.` : `${r.rank}.`;
-}
-
 const tbCell = (c, row) => (c === 'EDE' || c === 'TOP' ? (row.used.includes(c) ? '✓' : '') : fmtPts(row.tb[c]));
 
 function renderTeamStandings() {
