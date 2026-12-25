@@ -70,13 +70,15 @@ test('SŘ 5.3.6: odstoupení po polovině utkání – zbývající kontumace; d
   const team = t.teams[0];
   // kola, ve kterých družstvo hraje (5 družstev: jedno volno)
   const playRounds = t.roundsData.map((rd, i) => (rd.matches.some((m) => m.home === team.id || m.away === team.id) ? i + 1 : null)).filter(Boolean);
+  const clear = (r) => (t.roundsData[r - 1].matches.find((m) => m.home === team.id || m.away === team.id).boards = null);
   team.status = 'withdrawn';
-  team.withdrawnFrom = playRounds[2]; // odehrálo 2 ze 4 utkání = polovina
+  clear(playRounds[1]); // odložené utkání; pozdější 3. je odehrané
+  clear(playRounds[3]);
+  team.withdrawnFrom = playRounds[1]; // odehrálo 2 ze 4 utkání = polovina
   let w = teamWithdrawal(t, team.id);
   assert.equal(w.annul, false);
-  assert.equal(teamRecord(t, team.id, playRounds[2]).kind, 'forfeitLoss');
-  assert.equal(teamRecord(t, team.id, playRounds[0]).kind, 'match');
-  team.withdrawnFrom = playRounds[1]; // odehrálo 1 ze 4
+  assert.deepEqual(playRounds.map((r) => teamRecord(t, team.id, r).kind), ['match', 'forfeitLoss', 'match', 'forfeitLoss']);
+  clear(playRounds[2]); // odehrálo 1 ze 4
   w = teamWithdrawal(t, team.id);
   assert.equal(w.annul, true);
   for (const r of playRounds) assert.equal(teamRecord(t, team.id, r).kind, 'annulled');

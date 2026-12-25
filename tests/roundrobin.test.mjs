@@ -7,6 +7,10 @@ import {
 } from '../js/model.js';
 import { computeStandings, tiebreakData, tiebreakValue, tiebreaksFor } from '../js/tiebreaks.js';
 
+function clearResults(t, pid, rounds) {
+  for (const r of rounds) t.roundsData[r - 1].pairs.find((g) => g.white === pid || g.black === pid).result = null;
+}
+
 const fmt = (rounds) => rounds.map((r) => r.map(([w, b]) => `${w}-${b}`).join(' '));
 
 test('Bergerova tabulka pro 7–8 hráčů odpovídá FIDE C.05, příloha 1', () => {
@@ -110,9 +114,10 @@ test('SŘ 5.2.4: odstoupení po odehrání aspoň poloviny partií – zbývají
   const p = t.players[0];
   p.status = 'withdrawn';
   p.withdrawnFrom = 4; // odehrál 3 z 5 partií
+  clearResults(t, p.id, [4, 5]);
   const eff = withdrawalEffect(t, p.id);
   assert.equal(eff.played, 3);
-  assert.equal(eff.from, 4);
+  assert.equal(eff.all, false);
   assert.equal(roundRecord(t, p.id, 3).kind, 'game');
   assert.equal(roundRecord(t, p.id, 4).kind, 'forfeitLoss');
   assert.equal(scoreAfter(t, p.id, 5), 1.5);
@@ -123,12 +128,26 @@ test('SŘ 5.2.4: odstoupení před polovinou partií – všechny partie prohran
   const p = t.players[0];
   p.status = 'withdrawn';
   p.withdrawnFrom = 3; // odehrál 2 z 5 partií
-  assert.equal(withdrawalEffect(t, p.id).from, 1);
+  clearResults(t, p.id, [3, 4, 5]);
+  assert.equal(withdrawalEffect(t, p.id).all, true);
   for (let r = 1; r <= 5; r++) assert.equal(roundRecord(t, p.id, r).kind, 'forfeitLoss');
   assert.equal(scoreAfter(t, p.id, 5), 0);
   // soupeři mají kontumační výhru, výsledky nejsou potřeba zadávat
   for (let r = 1; r <= 5; r++) t.roundsData[r - 1].pairs.forEach((g) => { if (g.white === p.id || g.black === p.id) g.result = null; });
   assert.equal(pendingGames(t, 3), 0);
+});
+
+test('SŘ 5.2.4: odložená partie z dřívějšího kola nezruší výsledky odehrané později', () => {
+  const t = rr(6, {});
+  const p = t.players[0];
+  p.status = 'withdrawn';
+  p.withdrawnFrom = 2;
+  clearResults(t, p.id, [2]); // odehrál 4 z 5 partií, jen 2. kolo ne
+  assert.deepEqual(withdrawalEffect(t, p.id), { all: false, played: 4, total: 5 });
+  assert.equal(roundRecord(t, p.id, 2).kind, 'forfeitLoss');
+  for (const r of [1, 3, 4, 5]) assert.equal(roundRecord(t, p.id, r).kind, 'game');
+  assert.equal(scoreAfter(t, p.id, 5), 2);
+  assert.equal(pendingGames(t, 2), 0);
 });
 
 test('SB v turnaji každý s každým: kontumace se počítá jako partie se skutečným skóre soupeře (C.07 čl. 15.2)', () => {

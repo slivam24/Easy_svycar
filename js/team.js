@@ -166,23 +166,26 @@ export function matchScore(t, m) {
   return { home, away, homeWins, awayWins, pending, homeAbsent: homePresent === 0, awayAbsent: awayPresent === 0 };
 }
 
+/** Má utkání zadaný výsledek? Samotná (i neúplná) sestava nestačí. */
+export const hasResult = (t, m) => !!m.boards && (m.boards.some((b) => b.result) || !matchScore(t, m).pending);
+
 /**
  * SŘ 5.3.6: družstvo, které vystoupilo (nebo bylo vyloučeno) po odehrání aspoň poloviny utkání,
- * má zbývající utkání kontumovaná; jinak se všechna jeho utkání anulují.
+ * má zbývající utkání kontumovaná; jinak se všechna jeho utkání anulují. V soutěži každý s každým
+ * rozhodují zadané výsledky, ne čísla kol: utkání mohou být odložená nebo předehraná.
  */
 export function teamWithdrawal(t, tid) {
   const team = teamById(t, tid);
   if (!team || team.status !== 'withdrawn' || !team.withdrawnFrom) return null;
   let total = 0;
   let played = 0;
-  t.roundsData.forEach((rd, i) => {
+  t.roundsData.forEach((rd) => {
     const m = rd.matches.find((x) => x.home === tid || x.away === tid);
     if (!m) return;
     total++;
-    if (i + 1 < team.withdrawnFrom) played++;
+    if (hasResult(t, m)) played++;
   });
-  if (t.system !== 'rr') return { from: team.withdrawnFrom, annul: false, played, total };
-  return played * 2 >= total ? { from: team.withdrawnFrom, annul: false, played, total } : { from: 1, annul: true, played, total };
+  return { from: team.withdrawnFrom, annul: t.system === 'rr' && played * 2 < total, played, total };
 }
 
 /** Jak se utkání v kole r počítá (vliv odstoupení). null = normálně. */
@@ -190,8 +193,9 @@ export function matchOverride(t, m, r) {
   const wh = teamWithdrawal(t, m.home);
   const wa = teamWithdrawal(t, m.away);
   if ((wh && wh.annul) || (wa && wa.annul)) return { annul: true };
-  const hOut = wh && r >= wh.from;
-  const aOut = wa && r >= wa.from;
+  const out = (w) => w && (t.system === 'rr' ? !hasResult(t, m) : r >= w.from);
+  const hOut = out(wh);
+  const aOut = out(wa);
   if (hOut && aOut) return { forfeit: 'both' };
   if (hOut) return { forfeit: 'home' };
   if (aOut) return { forfeit: 'away' };
