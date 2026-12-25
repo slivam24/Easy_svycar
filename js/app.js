@@ -326,12 +326,13 @@ function renderPlayers() {
     renderPlayers();
   });
   $('#withdraw')?.addEventListener('click', () => {
-    if (p.status === 'withdrawn') {
-      p.status = 'active';
-      p.withdrawnFrom = null;
+    const x = playerById(t, p.id) ?? p; // najít znovu, viz uložení formuláře
+    if (x.status === 'withdrawn') {
+      x.status = 'active';
+      x.withdrawnFrom = null;
     } else {
-      p.status = 'withdrawn';
-      p.withdrawnFrom = t.roundsData.length + 1;
+      x.status = 'withdrawn';
+      x.withdrawnFrom = t.roundsData.length + 1;
     }
     save();
     editingPlayer = null;

@@ -7,6 +7,14 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.6',
+    date: '2026-12-25',
+    title: 'Úpravy ze dvou míst současně',
+    items: [
+      'Opraveno: odstoupení hráče nebo družstva a úprava soupisky se neztratí, když turnaj ve stejnou chvíli změní jiná karta nebo zařízení.',
+    ],
+  },
+  {
     version: '1.6.5',
     date: '2026-12-25',
     title: 'Pomocná hodnocení družstev',
