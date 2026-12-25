@@ -215,6 +215,7 @@ function bindTeamEditor(t, team, played) {
     rerender();
   });
   C.$('#withdrawTeam')?.addEventListener('click', () => {
+    refresh();
     if (team.status === 'withdrawn') {
       team.status = 'active';
       team.withdrawnFrom = null;
@@ -225,8 +226,10 @@ function bindTeamEditor(t, team, played) {
     rerender();
   });
   const move = (i, d) => {
-    const r = team.roster;
-    [r[i], r[i + d]] = [r[i + d], r[i]];
+    const { id } = team.roster[i];
+    const r = refresh().roster;
+    const k = r.findIndex((x) => x.id === id);
+    if (r[k] && r[k + d]) [r[k], r[k + d]] = [r[k + d], r[k]];
     rerender();
   };
   C.view.querySelectorAll('[data-pup]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.pup), -1)));
@@ -235,7 +238,8 @@ function bindTeamEditor(t, team, played) {
     const p = team.roster[Number(b.dataset.prm)];
     const usedInMatch = t.roundsData.some((rd) => rd.matches.some((m) => m.boards?.some((x) => x.hp === p.id || x.ap === p.id)));
     if (usedInMatch) return C.toast('Hráč už hrál; ze soupisky ho nejde odebrat.');
-    team.roster.splice(Number(b.dataset.prm), 1);
+    refresh();
+    team.roster = team.roster.filter((x) => x.id !== p.id);
     rerender();
   }));
   C.$('#rosterForm').addEventListener('submit', (e) => {
