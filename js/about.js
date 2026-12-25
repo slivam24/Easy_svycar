@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.1',
+    date: '2026-12-25',
+    title: 'Opravy ukládání a odstoupení',
+    items: [
+      'Opraveno: turnaj otevřený ve dvou kartách prohlížeče si nepřepisuje změny, karty se samy obnoví.',
+      'Každý s každým: při odstoupení se počítají všechny odehrané partie a utkání, i když bylo některé dřívější kolo odložené.',
+      'Bezpečnost: data ze zálohy nebo ze synchronizace nemůžou v aplikaci spustit cizí kód.',
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-11-27',
     title: 'Nápověda a seznam změn',

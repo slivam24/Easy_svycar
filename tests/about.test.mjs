@@ -28,6 +28,11 @@ test('seznam změn je seřazený od nejnovější verze a má platná data', () 
   }
 });
 
+test('stránka zakazuje skripty vložené do dat turnaje', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /Content-Security-Policy" content="script-src 'self'"/);
+});
+
 test('co je nového: jen verze novější než naposledy viděná', () => {
   assert.deepEqual(unseenChanges(VERSION), []);
   assert.deepEqual(unseenChanges(CHANGELOG[2].version).map((c) => c.version), [CHANGELOG[0].version, CHANGELOG[1].version]);

@@ -151,7 +151,7 @@ export function roundRecord(t, pid, r) {
     const white = g.white === pid;
     const opp = white ? g.black : g.white;
     const colour = white ? 'W' : 'B';
-    const forced = isRoundRobin(t) ? withdrawalResult(t, g, r) : null;
+    const forced = isRoundRobin(t) ? withdrawalResult(t, g) : null;
     const res = forced ?? g.result;
     const base = { opp, colour, result: res, pending: false, forced: !!forced };
     switch (res) {
@@ -183,27 +183,28 @@ export function roundRecord(t, pid, r) {
  * Soutěžní řád ŠSČR, čl. 5.2.4 (každý s každým): hráč, který vystoupil nebo byl vyloučen
  * po odehrání aspoň poloviny partií, prohrává zbývající partie kontumačně; jinak se všechny jeho
  * partie prohlásí za prohrané kontumací.
- * @returns {object|null} { from: kolo, od kterého se kontumuje } nebo null
+ * Rozhodují zadané výsledky, ne čísla kol: partie mohou být odložené nebo předehrané.
+ * @returns {object|null} { all: kontumují se všechny partie, played, total } nebo null
  */
 export function withdrawalEffect(t, pid) {
   const p = playerById(t, pid);
   if (!p || p.status !== 'withdrawn' || !p.withdrawnFrom) return null;
   let total = 0;
   let played = 0;
-  t.roundsData.forEach((rd, i) => {
+  t.roundsData.forEach((rd) => {
     const g = rd.pairs.find((x) => x.white === pid || x.black === pid);
     if (!g) return;
     total++;
-    if (i + 1 < p.withdrawnFrom && ['1-0', '0-1', '½-½'].includes(g.result)) played++;
+    if (['1-0', '0-1', '½-½'].includes(g.result)) played++;
   });
-  return { from: played * 2 >= total ? p.withdrawnFrom : 1, played, total };
+  return { all: played * 2 < total, played, total };
 }
 
-function withdrawalResult(t, g, r) {
+function withdrawalResult(t, g) {
   const w = withdrawalEffect(t, g.white);
   const b = withdrawalEffect(t, g.black);
-  const wOut = w && r >= w.from;
-  const bOut = b && r >= b.from;
+  const wOut = w && (w.all || !g.result);
+  const bOut = b && (b.all || !g.result);
   if (wOut && bOut) return '--';
   if (wOut) return '-+';
   if (bOut) return '+-';
@@ -274,7 +275,7 @@ export function isAvailable(t, p, r) {
 export function pendingGames(t, r) {
   const rd = t.roundsData[r - 1];
   if (!rd) return 0;
-  return rd.pairs.filter((g) => !g.result && !(isRoundRobin(t) && withdrawalResult(t, g, r))).length;
+  return rd.pairs.filter((g) => !g.result && !(isRoundRobin(t) && withdrawalResult(t, g))).length;
 }
 
 /** Vstup pro losování kola r. */

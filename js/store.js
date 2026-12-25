@@ -47,6 +47,13 @@ export function saveTournament(t) {
   return ok;
 }
 
+/** Zavolá cb(id), když turnaj uloží nebo smaže jiná karta prohlížeče. */
+export function onOtherTabChange(cb) {
+  window.addEventListener('storage', (e) => {
+    if (e.key?.startsWith(KEY(''))) cb(e.key.slice(KEY('').length));
+  });
+}
+
 export function deleteTournament(id) {
   try {
     localStorage.removeItem(KEY(id));

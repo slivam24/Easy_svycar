@@ -122,6 +122,23 @@ async function sendMsg(obj) {
   await chan.send({ ...obj, f: t.sync.device, tid: t.id });
 }
 
+/** Převezme do otevřeného turnaje stav, který uložila jiná karta prohlížeče. */
+export function adoptStored(fresh) {
+  const t = cur();
+  const view = (x) => JSON.stringify([shareable(x), x.sync?.enabled, x.sync?.topic]);
+  if (view(t) === view(fresh)) {
+    // jen údaje synchronizace: obsah nechat, ať zůstane platný otevřený formulář
+    Object.assign(t, { sync: fresh.sync, _clock: fresh._clock, updated: fresh.updated });
+    return;
+  }
+  // stejný objekt, protože ho drží obsluha tlačítek a formulářů
+  for (const k of Object.keys(t)) delete t[k];
+  Object.assign(t, fresh);
+  baseline = shareable(t);
+  attach(t);
+  rerender();
+}
+
 /** Zavolat po každé místní změně (uložení). */
 export function localChange() {
   const t = cur();
@@ -151,12 +168,16 @@ async function flush() {
   if (flushing || !chan || !t?.sync?.enabled || !t.sync.outbox?.length || Date.now() < blockedUntil) return;
   flushing = true;
   firstQueued = 0;
-  const n = t.sync.outbox.length;
   const latest = new Map();
-  for (const op of t.sync.outbox) latest.set(JSON.stringify(op.p), op);
+  const sent = new Set();
+  for (const op of t.sync.outbox) {
+    latest.set(JSON.stringify(op.p), op);
+    sent.add(op.ts);
+  }
   try {
     await sendMsg({ k: 'ops', ops: [...latest.values()] });
-    t.sync.outbox.splice(0, n);
+    // frontu mezitím mohla vyměnit jiná karta, proto podle razítek
+    t.sync.outbox = t.sync.outbox.filter((op) => !sent.has(op.ts));
     saveTournament(t);
     setStatus('online');
   } catch (err) {
