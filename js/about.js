@@ -7,6 +7,16 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.7',
+    date: '2026-12-25',
+    title: 'Formuláře při práci na více zařízeních',
+    items: [
+      'Opraveno: uložení nastavení, hráče nebo družstva zapíše jen pole, která jste změnili. Úpravy z jiné karty nebo zařízení zůstanou.',
+      'Rozepsaný formulář už změna z jiného zařízení nesmaže.',
+      'Systém a počet šachovnic nejde změnit, když mezitím jiné zařízení vylosovalo první kolo.',
+    ],
+  },
+  {
     version: '1.6.6',
     date: '2026-12-25',
     title: 'Úpravy ze dvou míst současně',

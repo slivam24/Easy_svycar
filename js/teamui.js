@@ -9,6 +9,7 @@ import {
 } from './team.js';
 import { roundRobinRounds } from './roundrobin.js';
 import { rankLabel } from './tiebreaks.js';
+import { trackChanges } from './syncui.js';
 
 let C = null; // pomocné funkce z app.js
 let editingTeam = null;
@@ -105,9 +106,10 @@ function renderTeams() {
     renderTeams();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
+  if (C.$('#teamForm')) trackChanges(C.$('#teamForm'));
   C.$('#teamForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (R && t.system === 'rr') return C.toast('Rozpis už je hotový.');
+    if (t.roundsData.length && t.system === 'rr') return C.toast('Rozpis už je hotový.');
     const fd = new FormData(e.target);
     const x = newTeam(t, { name: fd.get('name').trim(), club: fd.get('club').trim() });
     t.teams.push(x);
@@ -187,6 +189,7 @@ function teamEditor(t, team, played) {
 
 function bindTeamEditor(t, team, played) {
   // družstvo najít znovu: seznam mezitím mohla vyměnit jiná karta nebo zařízení
+  const shown = [...team.roster]; // soupiska, jak je na obrazovce
   const refresh = () => (team = teamById(t, team.id) ?? team);
   const rerender = () => {
     renumberTeams(t);
@@ -198,12 +201,11 @@ function bindTeamEditor(t, team, played) {
     editingTeam = null;
     renderTeams();
   });
+  trackChanges(C.$('#teamEdit'));
   C.$('#teamEdit').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
     refresh();
-    team.name = fd.get('name').trim();
-    team.club = fd.get('club').trim();
+    for (const [k, v] of Object.entries(e.target.changes())) team[k] = v.trim();
     if (rerender()) C.toast('Uloženo');
   });
   C.$('#delTeam')?.addEventListener('click', () => {
@@ -226,7 +228,7 @@ function bindTeamEditor(t, team, played) {
     rerender();
   });
   const move = (i, d) => {
-    const { id } = team.roster[i];
+    const { id } = shown[i];
     const r = refresh().roster;
     const k = r.findIndex((x) => x.id === id);
     if (r[k] && r[k + d]) [r[k], r[k + d]] = [r[k + d], r[k]];
@@ -235,13 +237,14 @@ function bindTeamEditor(t, team, played) {
   C.view.querySelectorAll('[data-pup]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.pup), -1)));
   C.view.querySelectorAll('[data-pdown]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.pdown), 1)));
   C.view.querySelectorAll('[data-prm]').forEach((b) => b.addEventListener('click', () => {
-    const p = team.roster[Number(b.dataset.prm)];
+    const p = shown[Number(b.dataset.prm)];
     const usedInMatch = t.roundsData.some((rd) => rd.matches.some((m) => m.boards?.some((x) => x.hp === p.id || x.ap === p.id)));
     if (usedInMatch) return C.toast('Hráč už hrál; ze soupisky ho nejde odebrat.');
     refresh();
     team.roster = team.roster.filter((x) => x.id !== p.id);
     rerender();
   }));
+  trackChanges(C.$('#rosterForm'));
   C.$('#rosterForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -619,7 +622,7 @@ function renderTeamSettings() {
   const t = T();
   const R = t.roundsData.length;
   const rr = t.system === 'rr';
-  const codes = t.tiebreaks;
+  const codes = [...t.tiebreaks];
   const valid = teamTiebreaksFor(t.system);
   const avail = valid.filter((c) => !codes.includes(c));
   const invalid = codes.filter((c) => !valid.includes(c));
@@ -667,36 +670,40 @@ function renderTeamSettings() {
       <h2>Smazat soutěž</h2>
       <button class="danger" id="delT">Smazat soutěž z tohoto zařízení</button>
     </section>`;
+  trackChanges(C.$('#setForm'));
   C.$('#setForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    for (const k of ['name', 'city', 'dateFrom', 'dateTo', 'arbiter', 'organizer', 'timeControl']) t[k] = fd.get(k).trim();
-    if (!R) {
-      applyTeamSystem(t, fd.get('system'));
-      t.boards = Math.max(1, Math.min(20, Number(fd.get('boards')) || t.boards));
-      t.matchPoints = fd.get('mp') === '2-1' ? { win: 2, draw: 1, loss: 0 } : { win: 3, draw: 1, loss: 0 };
-      if (fd.get('pabgp')) t.pabGamePoints = fd.get('pabgp') === 'half' ? t.boards / 2 : null;
+    const c = e.target.changes();
+    const paired = t.roundsData.length; // mezitím mohlo losovat jiné zařízení
+    for (const k of ['name', 'city', 'dateFrom', 'dateTo', 'arbiter', 'organizer', 'timeControl']) if (k in c) t[k] = c[k].trim();
+    if (!paired) {
+      applyTeamSystem(t, c.system || teamSystemKey(t));
+      t.boards = Math.max(1, Math.min(20, Number(c.boards) || t.boards));
+      if (c.mp) t.matchPoints = { win: c.mp === '2-1' ? 2 : 3, draw: 1, loss: 0 };
+      const half = c.pabgp ? c.pabgp === 'half' : t.pabGamePoints !== null;
+      t.pabGamePoints = half ? t.boards / 2 : null;
     }
-    if (t.system !== 'rr' && fd.get('rounds')) t.rounds = Math.max(R, Math.min(30, Number(fd.get('rounds')) || t.rounds));
-    if (t.system === 'rr' && !R) t.rounds = roundRobinRounds(t.teams.length, t.cycles);
+    if (t.system !== 'rr') t.rounds = Math.max(paired, Math.min(30, Number(c.rounds) || t.rounds));
+    if (t.system === 'rr' && !paired) t.rounds = roundRobinRounds(t.teams.length, t.cycles);
     if (C.save()) C.toast('Uloženo');
     C.render();
   });
   const move = (i, d) => {
     const a = t.tiebreaks;
-    [a[i], a[i + d]] = [a[i + d], a[i]];
+    const k = a.indexOf(codes[i]); // pořadí mezitím mohla změnit jiná karta nebo zařízení
+    if (k >= 0 && a[k + d]) [a[k], a[k + d]] = [a[k + d], a[k]];
     C.save();
     renderTeamSettings();
   };
   C.view.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.up), -1)));
   C.view.querySelectorAll('[data-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.down), 1)));
   C.view.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => {
-    t.tiebreaks.splice(Number(b.dataset.rm), 1);
+    t.tiebreaks = t.tiebreaks.filter((c) => c !== codes[Number(b.dataset.rm)]);
     C.save();
     renderTeamSettings();
   }));
   C.$('#tbAdd').addEventListener('change', (e) => {
-    if (!e.target.value) return;
+    if (!e.target.value || t.tiebreaks.includes(e.target.value)) return;
     t.tiebreaks.push(e.target.value);
     C.save();
     renderTeamSettings();
