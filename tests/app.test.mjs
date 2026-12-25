@@ -1,4 +1,4 @@
-// Celá aplikace (app.js) s falešným prohlížečem: dvě karty, úprava hráče a družstva.
+// Celá aplikace (app.js) s falešným prohlížečem: dvě karty a úpravy, do kterých přijde cizí změna.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -26,26 +26,51 @@ const view = Object.defineProperty(element(), 'innerHTML', {
   get: () => html,
   set: (v) => { html = v; elements = new Map(); },
 });
+// prvky s data-* podle vykresleného HTML; klíč = všechny jejich hodnoty data-*, např. "edit3" nebo "b0 res1-0"
 view.querySelectorAll = (sel) => {
-  const key = sel.match(/^\[data-(\w+)\]$/)?.[1];
-  return key ? [...html.matchAll(new RegExp(`data-${key}="(\\d+)"`, 'g'))].map(([, id]) => get(key + id, { [key]: id })) : [];
+  const name = sel.match(/\[(data-\w+)\]$/)[1];
+  return [...html.matchAll(new RegExp(`<\\w+[^>]*${name}="[^>]*>`, 'g'))].map(([tag]) => {
+    const data = [...tag.matchAll(/data-(\w+)="([^"]*)"/g)].map(([, k, v]) => [k, v]);
+    return get(data.map(([k, v]) => k + v).join(' '), Object.fromEntries(data));
+  });
 };
+view.querySelector = () => null;
+const resultButton = (i, res, board) => get(board === undefined ? `b${i} res${res}` : `m${i} bd${board} res${res}`);
+const sideSelect = (i, board, side) => get(`m${i} bd${board} side${side}`);
 function get(key, dataset = {}) {
-  if (!elements.has(key)) elements.set(key, Object.assign(element(), { dataset }));
+  if (!elements.has(key)) elements.set(key, Object.assign(element(), { key, dataset }));
   return elements.get(key);
 }
 globalThis.document = {
   hidden: false, activeElement: null, addEventListener() {}, getElementById: () => null,
+  querySelectorAll: (sel) => (sel === '#view form' ? [...elements.values()].filter((x) => html.includes(`<form id="${x.key.slice(1)}"`)) : []),
   querySelector: (sel) => (sel === '#view' ? view : sel.startsWith('.') ? null : fixed.get(sel) ?? get(sel)),
 };
+// hodnoty z vykresleného formuláře (bez vypnutých polí) a přes ně to, co vyplnil uživatel (form.data)
+function rendered(form) {
+  const part = html.slice(html.indexOf(`<form id="${form.key.slice(1)}"`)).split('</form>')[0];
+  const out = {};
+  for (const [, a] of part.matchAll(/<input([^>]*)>/g)) {
+    const name = a.match(/name="(\w+)"/)?.[1];
+    if (name && !/ disabled/.test(a)) out[name] = a.match(/ value="([^"]*)"/)?.[1] ?? '';
+  }
+  for (const [, name, a, body] of part.matchAll(/<select name="(\w+)"([^>]*)>(.*?)<\/select>/gs)) {
+    const options = [...body.matchAll(/<option(?: value="([^"]*)")?( selected)?>([^<]*)/g)];
+    const o = options.find((x) => x[2]) ?? options[0];
+    if (!/ disabled/.test(a)) out[name] = o[1] ?? o[3];
+  }
+  return out;
+}
 globalThis.FormData = class {
-  constructor(form) { this.data = form.data; }
+  constructor(form) { this.data = { ...(form.defaults ||= rendered(form)), ...form.data }; }
 
-  get(k) { return this.data[k] ?? ''; }
+  get(k) { return this.data[k] ?? null; }
+
+  [Symbol.iterator]() { return Object.entries(this.data)[Symbol.iterator](); }
 };
 
-const { newTournament, newPlayer, renumber } = await import('../js/model.js');
-const { newTeamTournament, newTeam, newRosterPlayer, generateTeamRoundRobin } = await import('../js/team.js');
+const { newTournament, newPlayer, renumber, pairNextRound } = await import('../js/model.js');
+const { newTeamTournament, newTeam, newRosterPlayer, generateTeamRoundRobin, pairNextTeamRound, defaultBoards } = await import('../js/team.js');
 const { saveTournament, loadTournament, deleteTournament } = await import('../js/store.js');
 await import('../js/app.js');
 
@@ -156,3 +181,132 @@ for (const [name, [act, check, roster = ['Host', 'H1', 'H2', 'H3']]] of Object.e
     check?.(team);
   });
 }
+
+/** Soutěž čtyř družstev po dvou hráčích, uložená. */
+function teams(id, system = 'dutch') {
+  const t = newTeamTournament({ id, system, boards: 2, rounds: 3, initialColour: 'W' });
+  for (const n of ['A', 'B', 'C', 'D']) {
+    const x = newTeam(t, { name: n });
+    t.teams.push(x);
+    for (const p of ['H1', 'H2']) x.roster.push(newRosterPlayer(t, { name: p }));
+  }
+  saveTournament(t);
+  return t;
+}
+
+test('výsledek zadaný po změně z jiné karty se uloží do správné partie', () => {
+  open('vysledky');
+  otherTab('vysledky', (t) => { addDana(t); addDana(t); t.initialColour = 'W'; pairNextRound(t); });
+  go('#t=vysledky&tab=kola&kolo=1');
+  otherTab('vysledky', (t) => { t.roundsData[0].pairs[0].result = '0-1'; });
+  resultButton('1', '1-0').on.click();
+  assert.deepEqual(loadTournament('vysledky').roundsData[0].pairs.map((g) => g.result), ['0-1', '1-0']);
+});
+
+test('družstva: sestava a výsledek po změně z jiné karty zachovají cizí výsledky', () => {
+  const t = teams('sestavy');
+  pairNextTeamRound(t);
+  saveTournament(t);
+  go('#t=sestavy&tab=kola&kolo=1');
+  get('open0').on.click();
+  otherTab('sestavy', (o) => {
+    for (const m of o.roundsData[0].matches) m.boards = defaultBoards(o, m);
+    o.roundsData[0].matches[0].boards[1].result = '0-1';
+  });
+  resultButton('0', '1-0', '0').on.click();
+  const select = sideSelect('0', '0', 'hp');
+  const [first, second] = loadTournament('sestavy').roundsData[0].matches[0].boards.map((x) => x.hp);
+  select.value = String(second);
+  select.on.change();
+  const { boards } = loadTournament('sestavy').roundsData[0].matches[0];
+  assert.deepEqual(boards.map((x) => x.result), ['1-0', '0-1']);
+  assert.deepEqual(boards.map((x) => x.hp), [second, first]);
+});
+
+test('nastavení: uloží se jen změněná pole, cizí úpravy zůstanou', () => {
+  open('nastaveni');
+  go('#t=nastaveni&tab=turnaj');
+  const form = get('#setForm');
+  otherTabWhileTyping('nastaveni', (t) => { t.arbiter = 'Nová'; t.rounds = 9; t.points.hpb = 0; });
+  submit(form, { name: 'Přebor' });
+  const t = loadTournament('nastaveni');
+  assert.deepEqual([t.name, t.arbiter, t.rounds, t.points.hpb], ['Přebor', 'Nová', 9, 0]);
+});
+
+test('nastavení: když jiná karta mezitím vylosuje, systém ani šachovnice už změnit nejde', () => {
+  open('system');
+  go('#t=system&tab=turnaj');
+  let form = get('#setForm');
+  otherTabWhileTyping('system', (t) => pairNextRound(t));
+  submit(form, { system: 'rr1', pab: '0', rounds: '0' });
+  const t = loadTournament('system');
+  assert.deepEqual([t.system, t.points.pab, t.roundsData.length], ['dutch', 1, 1]);
+
+  teams('sachovnice');
+  go('#t=sachovnice&tab=turnaj');
+  form = get('#setForm');
+  otherTabWhileTyping('sachovnice', (o) => pairNextTeamRound(o));
+  submit(form, { boards: '5', system: 'team-rr1', mp: '2-1' });
+  const d = loadTournament('sachovnice');
+  assert.deepEqual([d.boards, d.system, d.matchPoints.win], [2, 'dutch', 3]);
+});
+
+test('nastavení družstev: uloží se jen změněná pole, půlka skóre za volno sleduje počet šachovnic', () => {
+  teams('druzstva');
+  go('#t=druzstva&tab=turnaj');
+  const form = get('#setForm');
+  otherTabWhileTyping('druzstva', (t) => { t.arbiter = 'Nová'; t.matchPoints = { win: 2, draw: 1, loss: 0 }; t.pabGamePoints = 1; });
+  submit(form, { city: 'Brno', boards: '6' });
+  const t = loadTournament('druzstva');
+  assert.deepEqual([t.city, t.arbiter, t.matchPoints.win, t.boards, t.pabGamePoints], ['Brno', 'Nová', 2, 6, 3]);
+});
+
+for (const [kind, make, tb] of [['jednotlivci', open, ['BH', 'SB', 'BPG']], ['družstva', teams, ['BH-MP', 'GP', 'BH-GP']]]) {
+  test(`pomocná hodnocení (${kind}): tlačítko platí pro to hodnocení, u kterého bylo`, () => {
+    for (const [button, want] of [['rm0', [tb[2], tb[1]]], ['down0', [tb[2], tb[1], tb[0]]], ['up1', [tb[2], tb[1], tb[0]]]]) {
+      const id = `hodnoceni-${kind}-${button}`;
+      make(id);
+      otherTab(id, (t) => { t.tiebreaks = [tb[0], tb[1]]; });
+      go(`#t=${id}&tab=turnaj`);
+      const b = get(button);
+      otherTabWhileTyping(id, (t) => { t.tiebreaks = [tb[2], tb[0], tb[1]]; });
+      b.on.click();
+      assert.deepEqual(loadTournament(id).tiebreaks, want, button);
+    }
+  });
+}
+
+test('úprava hráče a družstva nevrátí pole, která mezitím změnil někdo jiný', () => {
+  open('pole');
+  const { id } = loadTournament('pole').players[0];
+  get(`edit${id}`).on.click();
+  const form = get('#playerForm');
+  otherTabWhileTyping('pole', (t) => { t.players.find((p) => p.id === id).club = 'ŠK Brno'; });
+  submit(form, { rating: '1900' });
+  const p = loadTournament('pole').players.find((x) => x.id === id);
+  assert.deepEqual([p.rating, p.club], [1900, 'ŠK Brno']);
+
+  const { id: tid } = teams('pole-druzstva').teams[0];
+  go('#t=pole-druzstva&tab=druzstva');
+  get(`team${tid}`).on.click();
+  const edit = get('#teamEdit');
+  otherTabWhileTyping('pole-druzstva', (t) => { t.teams.find((x) => x.id === tid).club = 'ŠK Brno'; });
+  submit(edit, { name: 'Nové' });
+  const x = loadTournament('pole-druzstva').teams.find((y) => y.id === tid);
+  assert.deepEqual([x.name, x.club], ['Nové', 'ŠK Brno']);
+});
+
+test('rozepsaný formulář cizí změna nesmaže, ani když v něm není kurzor', () => {
+  open('rozepsany');
+  go('#t=rozepsany&tab=turnaj');
+  const form = get('#setForm');
+  otherTab('rozepsany', (t) => { t.city = 'Brno'; });
+  assert.notEqual(get('#setForm'), form, 'nedotčený formulář se překreslí');
+  const typed = get('#setForm');
+  typed.data = { name: 'Rozepsané' };
+  otherTab('rozepsany', (t) => { t.city = 'Praha'; });
+  assert.equal(get('#setForm'), typed);
+  submit(typed, typed.data);
+  const t = loadTournament('rozepsany');
+  assert.deepEqual([t.name, t.city], ['Rozepsané', 'Praha']);
+});

@@ -25,7 +25,7 @@ function applySystem(t, key) {
 import { tournamentToTRF, trfToTournament } from './trf.js';
 import { isTeam, newTeamTournament } from './team.js';
 import { initTeamUI, renderTeam, resetTeamUI, TEAM_TABS, TEAM_SYSTEMS, applyTeamSystem } from './teamui.js';
-import { initSync, attach as syncAttach, localChange as syncLocalChange, renderJoin, stopJoin, mountSyncCard, parseJoin, adoptStored } from './syncui.js';
+import { initSync, attach as syncAttach, localChange as syncLocalChange, renderJoin, stopJoin, mountSyncCard, parseJoin, adoptStored, trackChanges } from './syncui.js';
 import { shareable } from './sync.js';
 import { listTournaments, loadTournament, saveTournament, deleteTournament, onOtherTabChange, onSaved } from './store.js';
 import { aboutView, whatsNewNotice, markSeen, VERSION } from './about.js';
@@ -279,6 +279,7 @@ function renderPlayers() {
         <div class="row"><button id="bulkAdd" class="primary">Přidat hráče</button></div>
       </details>
     </section>`;
+  trackChanges($('#playerForm'));
   $('#playerForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -293,7 +294,10 @@ function renderPlayers() {
       sex: fd.get('sex'),
     };
     // hráče najít znovu: seznam mezitím mohla vyměnit jiná karta nebo zařízení
-    if (p) Object.assign(playerById(t, p.id) ?? p, data);
+    if (p) {
+      const x = playerById(t, p.id) ?? p;
+      for (const k of Object.keys(e.target.changes())) x[k] = data[k];
+    }
     else t.players.push(newPlayer(t, data));
     renumber(t);
     if (save()) toast(p ? 'Uloženo' : `Přidán: ${data.name}`);
@@ -738,7 +742,7 @@ function renderCross() {
 function renderSettings() {
   const t = T;
   const R = t.roundsData.length;
-  const codes = t.tiebreaks;
+  const codes = [...t.tiebreaks];
   const avail = tiebreaksFor(t.system).filter((c) => !codes.includes(c));
   const rrMode = isRoundRobin(t);
   const invalid = codes.filter((c) => !tiebreaksFor(t.system).includes(c));
@@ -787,35 +791,38 @@ function renderSettings() {
       <p class="muted small">Smaže turnaj z tohoto zařízení. Předtím si můžete stáhnout zálohu v části Sdílení.</p>
       <button class="danger" id="delT">Smazat turnaj</button>
     </section>`;
+  trackChanges($('#setForm'));
   $('#setForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fd = new FormData(e.target);
-    for (const k of ['name', 'city', 'dateFrom', 'dateTo', 'arbiter', 'deputy', 'organizer', 'timeControl']) t[k] = fd.get(k).trim();
-    t.fed = fd.get('fed').trim().toUpperCase();
-    if (!R && fd.get('system')) applySystem(t, fd.get('system'));
+    const c = e.target.changes();
+    const paired = t.roundsData.length; // mezitím mohlo losovat jiné zařízení
+    for (const k of ['name', 'city', 'dateFrom', 'dateTo', 'arbiter', 'deputy', 'organizer', 'timeControl']) if (k in c) t[k] = c[k].trim();
+    if ('fed' in c) t.fed = c.fed.trim().toUpperCase();
+    if (!paired) applySystem(t, c.system || systemKey(t));
     if (!isRoundRobin(t)) {
-      t.rounds = Math.max(R, Math.min(30, Number(fd.get('rounds')) || t.rounds));
-      if (!R && fd.get('pab') !== null) t.points.pab = Number(fd.get('pab'));
-      if (fd.get('hpb') !== null) t.points.hpb = Number(fd.get('hpb'));
+      t.rounds = Math.max(paired, Math.min(30, Number(c.rounds) || t.rounds));
+      if (!paired && 'pab' in c) t.points.pab = Number(c.pab);
+      if ('hpb' in c) t.points.hpb = Number(c.hpb);
     }
     if (save()) toast('Uloženo');
     render();
   });
   const move = (i, d) => {
     const a = t.tiebreaks;
-    [a[i], a[i + d]] = [a[i + d], a[i]];
+    const k = a.indexOf(codes[i]); // pořadí mezitím mohla změnit jiná karta nebo zařízení
+    if (k >= 0 && a[k + d]) [a[k], a[k + d]] = [a[k + d], a[k]];
     save();
     renderSettings();
   };
   view.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.up), -1)));
   view.querySelectorAll('[data-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.down), 1)));
   view.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => {
-    t.tiebreaks.splice(Number(b.dataset.rm), 1);
+    t.tiebreaks = t.tiebreaks.filter((c) => c !== codes[Number(b.dataset.rm)]);
     save();
     renderSettings();
   }));
   $('#tbAdd').addEventListener('change', (e) => {
-    if (!e.target.value) return;
+    if (!e.target.value || t.tiebreaks.includes(e.target.value)) return;
     t.tiebreaks.push(e.target.value);
     save();
     renderSettings();

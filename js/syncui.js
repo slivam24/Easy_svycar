@@ -47,7 +47,19 @@ export function initSync(ctx) {
 
 const cur = () => C.getT();
 
+/**
+ * Zapamatuje si vykreslené hodnoty formuláře. form.changes() pak vrátí jen pole, která uživatel
+ * změnil; ostatní mohla mezitím upravit jiná karta nebo zařízení a uložení je nesmí vrátit.
+ */
+export function trackChanges(form) {
+  const before = new FormData(form);
+  form.changes = () => Object.fromEntries([...new FormData(form)].filter(([k, v]) => v !== before.get(k)));
+}
+
+/** Je na obrazovce něco rozepsaného, co by překreslení smazalo? */
 function typing() {
+  if ([...document.querySelectorAll('#view form')].some((f) => f.changes && Object.keys(f.changes()).length)) return true;
+  if (document.querySelector('#bulk, #rosterBulk')?.value) return true;
   const a = document.activeElement;
   if (!a) return false;
   if (a.tagName === 'TEXTAREA') return true;

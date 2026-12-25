@@ -9,7 +9,7 @@ globalThis.localStorage = {
 const on = {};
 globalThis.window = { addEventListener() {}, scrollTo() {}, scrollY: 0 };
 globalThis.document = {
-  hidden: false, activeElement: null, getElementById: () => null, querySelector: () => null, addEventListener: (ev, f) => (on[ev] = f),
+  hidden: false, activeElement: null, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: (ev, f) => (on[ev] = f),
 };
 globalThis.location = { hash: '' };
 let es;
