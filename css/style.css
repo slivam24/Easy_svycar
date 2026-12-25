@@ -185,7 +185,7 @@ pre.log { white-space: pre-wrap; font-size: .8rem; background: var(--bg); paddin
 .print-only { display: none; }
 @media print {
   body { background: #fff; color: #000; font-size: 11pt; }
-  .top, .tabs, main, #toast { display: none !important; }
+  .top, .tabs, main, #toast, #saveError { display: none !important; }
   .print-only { display: block !important; }
   .print-only h1 { font-size: 15pt; margin: 0 0 .2rem; }
   .print-only h2 { font-size: 12pt; margin: .2rem 0 .6rem; }

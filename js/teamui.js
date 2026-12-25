@@ -189,8 +189,9 @@ function bindTeamEditor(t, team, played) {
   const refresh = () => (team = teamById(t, team.id) ?? team);
   const rerender = () => {
     renumberTeams(t);
-    C.save();
+    const ok = C.save();
     renderTeams();
+    return ok;
   };
   C.$('#closeTeam').addEventListener('click', () => {
     editingTeam = null;
@@ -202,8 +203,7 @@ function bindTeamEditor(t, team, played) {
     refresh();
     team.name = fd.get('name').trim();
     team.club = fd.get('club').trim();
-    C.toast('Uloženo');
-    rerender();
+    if (rerender()) C.toast('Uloženo');
   });
   C.$('#delTeam')?.addEventListener('click', () => {
     if (!confirm(`Smazat družstvo ${team.name}?`)) return;
@@ -681,8 +681,7 @@ function renderTeamSettings() {
     }
     if (t.system !== 'rr' && fd.get('rounds')) t.rounds = Math.max(R, Math.min(30, Number(fd.get('rounds')) || t.rounds));
     if (t.system === 'rr' && !R) t.rounds = roundRobinRounds(t.teams.length, t.cycles);
-    C.save();
-    C.toast('Uloženo');
+    if (C.save()) C.toast('Uloženo');
     C.render();
   });
   const move = (i, d) => {

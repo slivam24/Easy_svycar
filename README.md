@@ -113,8 +113,8 @@ npm test        # testy (Node.js 20+), bez dalších závislostí
 Nasazení: GitHub Pages z větve `main`, kořenová složka.
 
 Při každé změně, kterou uživatel pozná, přidejte záznam na začátek `CHANGELOG` v `js/about.js`,
-zvyšte verzi v `package.json` (test hlídá, že se shodují) a u nových nebo přejmenovaných souborů
-i název mezipaměti `CACHE` v `sw.js`. Když se změní ovládání, upravte i návod ve stejném souboru.
+zvyšte verzi v `package.json` a v názvu mezipaměti `CACHE` v `sw.js` (test hlídá, že se shodují).
+Bez nové verze se změna k uživatelům nedostane. Když se změní ovládání, upravte i návod ve stejném souboru.
 
 | Soubor | Obsah |
 | --- | --- |

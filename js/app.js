@@ -27,13 +27,15 @@ import { isTeam, newTeamTournament } from './team.js';
 import { initTeamUI, renderTeam, resetTeamUI, TEAM_TABS, TEAM_SYSTEMS, applyTeamSystem } from './teamui.js';
 import { initSync, attach as syncAttach, localChange as syncLocalChange, renderJoin, stopJoin, mountSyncCard, parseJoin, adoptStored } from './syncui.js';
 import { shareable } from './sync.js';
-import { listTournaments, loadTournament, saveTournament, deleteTournament, onOtherTabChange } from './store.js';
+import { listTournaments, loadTournament, saveTournament, deleteTournament, onOtherTabChange, onSaved } from './store.js';
 import { aboutView, whatsNewNotice, markSeen, VERSION } from './about.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
 const tabsEl = $('#tabs');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+onSaved((ok) => ($('#saveError').hidden = ok));
 
 let T = null; // otevřený turnaj
 let lastLog = null;
@@ -57,8 +59,9 @@ function toast(msg) {
 }
 
 function save() {
-  if (!saveTournament(T)) toast('Turnaj se nepodařilo uložit (plné úložiště?)');
+  const ok = saveTournament(T);
   syncLocalChange();
+  return ok;
 }
 
 function parseHash() {
@@ -212,9 +215,8 @@ async function importFile(e) {
       t = trfToTournament(text);
       if (!t.players.length) throw new Error('V souboru nejsou hráči (řádky 001).');
     }
-    saveTournament(t);
+    if (saveTournament(t)) toast('Turnaj načten');
     T = t;
-    toast('Turnaj načten');
     go({ id: t.id, tab: 'kola' });
   } catch (err) {
     toast(`Nepodařilo se načíst: ${err.message}`);
@@ -294,8 +296,7 @@ function renderPlayers() {
     if (p) Object.assign(playerById(t, p.id) ?? p, data);
     else t.players.push(newPlayer(t, data));
     renumber(t);
-    save();
-    toast(p ? 'Uloženo' : `Přidán: ${data.name}`);
+    if (save()) toast(p ? 'Uloženo' : `Přidán: ${data.name}`);
     editingPlayer = null;
     renderPlayers();
     if (!p) $('#playerForm [name=name]').focus();
@@ -803,8 +804,7 @@ function renderSettings() {
       if (!R && fd.get('pab') !== null) t.points.pab = Number(fd.get('pab'));
       if (fd.get('hpb') !== null) t.points.hpb = Number(fd.get('hpb'));
     }
-    save();
-    toast('Uloženo');
+    if (save()) toast('Uloženo');
     render();
   });
   const move = (i, d) => {
