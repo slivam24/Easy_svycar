@@ -292,6 +292,13 @@ export function pendingGames(t, r) {
   return rd.pairs.filter((g) => !g.result && !(isRoundRobin(t) && withdrawalResult(t, g))).length;
 }
 
+/** Poslední dohrané kolo (0 = žádné). pending(t, r) = počet chybějících výsledků v kole r. */
+export function lastFinishedRound(t, pending = pendingGames) {
+  let r = t.roundsData.length;
+  while (r && pending(t, r)) r--;
+  return r;
+}
+
 /** Vstup pro losování kola r. */
 export function buildPairingInput(t, r) {
   const players = [];

@@ -138,8 +138,15 @@ const BOARD_POINTS = { '1-0': [1, 0], '½-½': [0.5, 0.5], '0-1': [0, 1], '+-': 
 /** Domácí mají na lichých šachovnicích bílé (SŘ 3.4.1). */
 export const homeIsWhite = (boardIndex) => boardIndex % 2 === 0;
 
+/**
+ * Nezadané utkání, ve kterém aspoň jedno družstvo nemá soupisku: všechny šachovnice vycházejí jako
+ * kontumace, ale nikdo je nepotvrdil. Do potvrzení (uložení sestav) je nedohrané.
+ */
+export const needsConfirm = (t, m) => !m.boards && defaultBoards(t, m).every(boardResult);
+
 /** Skóre utkání. */
 export function matchScore(t, m) {
+  if (needsConfirm(t, m)) return { home: 0, away: 0, homeWins: 0, awayWins: 0, pending: t.boards, homeAbsent: false, awayAbsent: false };
   const boards = matchBoards(t, m);
   let home = 0;
   let away = 0;
@@ -229,7 +236,7 @@ export function teamRecord(t, tid, r) {
     const wins = home ? s.homeWins : s.awayWins;
     const absentMe = home ? s.homeAbsent : s.awayAbsent;
     const absentThem = home ? s.awayAbsent : s.homeAbsent;
-    const points = my > their ? mp.win : my === their ? mp.draw : mp.loss;
+    const points = my > their ? mp.win : my === their && !absentMe ? mp.draw : mp.loss;
     let kind = 'match';
     if (absentMe) kind = 'forfeitLoss';
     else if (absentThem) kind = 'forfeitWin';

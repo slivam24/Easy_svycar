@@ -2,7 +2,7 @@
 
 import {
   newTournament, newPlayer, renumber, pairNextRound, roundRecord, scoreAfter, playerById,
-  pendingGames, isAvailable, fmtPts, TITLES, RESULTS, BYE_LABEL, TIEBREAKS_SR_SWISS, TIEBREAKS_SR_RR, POINTS_DEFAULT,
+  pendingGames, lastFinishedRound, isAvailable, fmtPts, TITLES, RESULTS, BYE_LABEL, TIEBREAKS_SR_SWISS, TIEBREAKS_SR_RR, POINTS_DEFAULT,
   isRoundRobin, generateRoundRobin, drawStartNumbers, numbersByRating, withdrawalEffect,
 } from './model.js';
 import { computeStandings, TIEBREAKS, tiebreaksFor } from './tiebreaks.js';
@@ -635,7 +635,7 @@ function fmtTb(code, v) {
 function renderStandings() {
   const t = T;
   const R = t.roundsData.length;
-  const done = R && pendingGames(t, R) ? R - 1 : R;
+  const done = lastFinishedRound(t);
   const { after } = parseHash();
   const upTo = after && after <= R ? after : done;
   const codes = t.tiebreaks.filter((c) => TIEBREAKS[c]);
