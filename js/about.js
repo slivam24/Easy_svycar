@@ -7,6 +7,14 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.6.8',
+    date: '2026-12-26',
+    title: 'Hráči po vytvoření rozpisu',
+    items: [
+      'Každý s každým: po vytvoření rozpisu už nejde přidat hráče, který by neměl žádné partie. Úprava hráčů funguje dál.',
+    ],
+  },
+  {
     version: '1.6.7',
     date: '2026-12-25',
     title: 'Formuláře při práci na více zařízeních',
