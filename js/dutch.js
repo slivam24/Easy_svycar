@@ -439,6 +439,9 @@ export function pairDutch(input) {
         if (mdpSet.has(a) && !mdpSet.has(b) && structural(a, b)) levelsSet.add(P[a].score - P[b].score);
       }
     }
+    // přesunutý hráč, který propadne znovu (limbo), má rozdíl o bod větší než ve dvojici: [C18] a [C20]
+    const limboDiff = (v) => P[v].score - Math.min(...residents.map((x) => P[x].score)) + 1;
+    if (residents.length) for (const v of mdpSet) levelsSet.add(limboDiff(v));
     const levels = [...levelsSet].sort((x, y) => y - x);
     const nl = levels.length;
     const NPOS = 8 + 4 * nl;
@@ -487,8 +490,13 @@ export function pairDutch(input) {
       return v;
     }
     const floatCost = (v) => {
-      if (mdpSet.has(v)) return 0n;
       const comp = new Array(NPOS).fill(0);
+      if (mdpSet.has(v)) {
+        const li = residents.length ? levels.indexOf(limboDiff(v)) : -1;
+        if (li >= 0 && P[v].floatPrev === 'down') comp[8 + li]++;
+        if (li >= 0 && P[v].floatPrev2 === 'down') comp[8 + 2 * nl + li]++;
+        return enc(comp);
+      }
       if (P[v].floatPrev === 'down') comp[4]++;
       if (P[v].floatPrev2 === 'down') comp[6]++;
       return enc(comp);

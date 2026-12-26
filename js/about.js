@@ -7,6 +7,14 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.7.1',
+    date: '2026-12-26',
+    title: 'Přesnější losování švýcaru',
+    items: [
+      'Opraveno: když z hráčů přesunutých do nižší bodové skupiny musí některý propadnout ještě níž, losování ušetří toho, koho to potkalo v posledních dvou kolech (kritéria C18 a C20).',
+    ],
+  },
+  {
     version: '1.7.0',
     date: '2026-12-26',
     title: 'Export a import místo synchronizace',

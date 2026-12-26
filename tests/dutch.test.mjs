@@ -77,3 +77,37 @@ for (const name of ['dutch_2025_C5', 'dutch_2025_C9', 'issue_7']) {
     assert.deepEqual(got.sort(), expected.sort(), out.log.join('\n'));
   });
 }
+
+// Djerba 2026, Open A, 5. kolo (chess-results.com/tnr1332621.aspx): soupeř, barva, výsledek (= je remíza)
+test('[C20]: níž znovu propadne hráč, kterého to nepotkalo o dvě kola dřív', () => {
+  const players = `
+    11b1 8w1 4b1 2w1
+    12w1 5b1 3w1 1b0
+    13b1 17w1 2b0 12w=
+    14w1 9b1 1w0 20b1
+    15b1 2w0 10b1 13w0
+    16w= 20b= 12w0 14b1
+    17b0 15w1 11b= 10w1
+    18w1 1b0 20w0 16b=
+    19b1 4w0 13b0 15w0
+    20w= 16b1 5w0 7b0
+    1w0 14b1 7w= 17b=
+    2b0 19w1 6b1 3b=
+    3w0 18b1 9w1 5b1
+    4b0 11w0 19b1 6w0
+    5w0 7b0 18w1 9b1
+    6b= 10w0 17b= 8w=
+    7w1 3b0 16w= 11w=
+    8b0 13w0 15b0 19w1
+    9w0 12b0 14w0 18b0
+    10b= 6w= 8b1 4w0`.trim().split('\n').map((line, i) => ({
+    id: i + 1,
+    tpn: i + 1,
+    history: line.trim().split(' ').map((c) => {
+      const [, opp, colour, res] = /^(\d+)([wb])([01=])$/.exec(c);
+      return { kind: 'game', opp: Number(opp), colour: colour === 'w' ? 'W' : 'B', points: res === '=' ? 0.5 : Number(res) };
+    }),
+  }));
+  const out = pairDutch({ players, others: [], round: 5, totalRounds: 9, initialColour: 'W', points: { win: 1, draw: 0.5, loss: 0 } });
+  assert.deepEqual(out.pairs.map((g) => `${g.white}-${g.black}`).sort(), '10-9 11-5 12-7 13-1 15-17 16-20 18-14 2-4 6-3 8-19'.split(' '));
+});
