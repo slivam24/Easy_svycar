@@ -7,6 +7,14 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.7.2',
+    date: '2026-12-26',
+    title: 'Správné barvy v 1. kole',
+    items: [
+      'Opraveno: když někdo z přihlášených nehraje 1. kolo, barvy se v něm střídají jen mezi přítomnými (FIDE C.04.2 čl. 2.4). Dřív se za každým chybějícím obrátily. Už vylosovaná kola se nemění.',
+    ],
+  },
+  {
     version: '1.7.1',
     date: '2026-12-26',
     title: 'Přesnější losování švýcaru',
@@ -252,7 +260,7 @@ const GUIDE = [
       <li>V části <b>Kola</b> vyberte kolo nahoře v řadě tlačítek; hotová kola mají ✓.</li>
       <li>Před losováním rozbalte <b>Hráči, kteří kolo nehrají</b> a nastavte volno na žádost (½ nebo 1 bod) nebo omluvenou
         absenci (0 bodů). Tito hráči se nevylosují.</li>
-      <li>U 1. kola můžete zvolit barvu hráče č. 1; jinak se vylosuje.</li>
+      <li>U 1. kola můžete zvolit barvu prvního losovaného hráče (obvykle č. 1); jinak se vylosuje.</li>
       <li>Při lichém počtu hráčů dostane jeden hráč volno z losování (body nastavíte v Nastavení).</li>
       <li>Výsledek zadáte klepnutím na <b>1–0</b>, <b>½</b> nebo <b>0–1</b>. Druhým klepnutím na stejné tlačítko výsledek zrušíte.
         Kontumace jsou pod tlačítkem <b>⋯</b>.</li>

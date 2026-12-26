@@ -1,6 +1,6 @@
 // Service worker: aplikace funguje i bez internetu. Soubory jedné verze se stáhnou najednou
 // a mění se jen s novou verzí, aby se nesmíchala stará a nová. CACHE proto obsahuje verzi aplikace.
-const CACHE = 'svycar-1.7.1';
+const CACHE = 'svycar-1.7.2';
 const SHELL = [
   './',
   'index.html',

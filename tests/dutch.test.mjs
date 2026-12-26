@@ -111,3 +111,20 @@ test('[C20]: níž znovu propadne hráč, kterého to nepotkalo o dvě kola dř�
   const out = pairDutch({ players, others: [], round: 5, totalRounds: 9, initialColour: 'W', points: { win: 1, draw: 0.5, loss: 0 } });
   assert.deepEqual(out.pairs.map((g) => `${g.white}-${g.black}`).sort(), '10-9 11-5 12-7 13-1 15-17 16-20 18-14 2-4 6-3 8-19'.split(' '));
 });
+
+test('1. kolo: barvy se střídají jen mezi losovanými, chybějící hráč je neobrátí (Limburg Open 2026 A)', () => {
+  const absent = [7, 17, 22, 23];
+  const all = Array.from({ length: 28 }, (_, i) => ({ id: i + 1, tpn: i + 1, history: [] }));
+  const input = (round, players) => ({ players, others: all.filter((p) => !players.includes(p)), round, totalRounds: 7, initialColour: 'B' });
+  const out = pairDutch(input(1, all.filter((p) => !absent.includes(p.id))));
+  const higherWhite = out.pairs.map((g) => g.white < g.black);
+  assert.deepEqual(higherWhite, higherWhite.map((_, i) => i % 2 === 1));
+  // 2. kolo: č. 1 se počítá, jen když už byl losován
+  const pair23 = (kind) => pairDutch({
+    ...input(2, []),
+    players: all.slice(1, 3).map((p) => ({ ...p, history: [{ kind: 'ZPB', opp: null, colour: null, points: 0 }] })),
+    others: [{ ...all[0], history: [{ kind, opp: null, colour: null, points: 0 }] }],
+  }).pairs;
+  assert.deepEqual(pair23('PAB'), [{ white: 2, black: 3 }]);
+  assert.deepEqual(pair23('ZPB'), [{ white: 3, black: 2 }]);
+});
