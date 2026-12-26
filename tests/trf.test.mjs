@@ -108,3 +108,11 @@ test('TRF: každý s každým zůstane každý s každým i s odstoupením a ste
     for (let k = 1; k <= t.rounds; k++) assert.equal(pendingGames(back, k), pendingGames(t, k));
   }
 });
+
+test('TRF: vylosovanou barvu pozná z 1. kola, i když v něm hráč č. 1 chybí', () => {
+  const t = newTournament({ rounds: 5, initialColour: 'B' });
+  for (let i = 0; i < 9; i++) t.players.push(newPlayer(t, { name: `Hráč ${i + 1}`, rating: 2000 - i }));
+  t.requests[1] = { 1: 'HPB' };
+  pairNextRound(t);
+  assert.equal(trfToTournament(tournamentToTRF(t).replace(/^XXC.*\n/m, '')).initialColour, 'B');
+});

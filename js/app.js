@@ -584,7 +584,7 @@ function pairingView(r) {
     ${problems.map((x) => `<div class="notice warn">${esc(x)}</div>`).join('')}
     <p>Losuje se <strong>${toPair}</strong> hráčů${toPair % 2 ? ' (jeden dostane volno za ' + fmtPts(t.points.pab) + ' b.)' : ''}.
       Systém: holandský systém FIDE (C.04.3, od 1. 2. 2026).</p>
-    ${r === 1 ? `<label class="f" style="max-width:22rem">Barva hráče č. 1 v 1. kole (los, čl. 5.1)
+    ${r === 1 ? `<label class="f" style="max-width:22rem">Barva prvního losovaného hráče v 1. kole (los, čl. 5.1)
         <select id="initColour"><option value="">vylosovat náhodně</option>
         <option value="W"${t.initialColour === 'W' ? ' selected' : ''}>bílá</option><option value="B"${t.initialColour === 'B' ? ' selected' : ''}>černá</option></select></label>` : ''}
     <details style="margin:.8rem 0"${absent.length ? ' open' : ''}>
@@ -629,7 +629,7 @@ function bindPairing(r) {
         if (drawn) t.initialColourDrawn = true;
         lastLog = { round: res.round, lines: res.log };
         save();
-        toast(`${res.round}. kolo vylosováno${drawn ? ` (č. 1 hraje ${t.initialColour === 'W' ? 'bílými' : 'černými'})` : ''}`);
+        toast(`${res.round}. kolo vylosováno${drawn ? ` (první losovaný hráč má ${t.initialColour === 'W' ? 'bílé' : 'černé'})` : ''}`);
         go({ round: res.round });
       } catch (err) {
         toast(err.message);

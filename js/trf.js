@@ -163,12 +163,12 @@ function pairResult(w, b) {
 }
 
 // Vylosovaná barva podle 1. kola: barva nejvýše nasazeného hráče s barvou; u každého dalšího
-// startovního čísla se barva otočí (stejně jako bbpPairings).
+// startovního čísla se barva otočí. Kdo ještě nebyl losován, se nepočítá (stejně jako v dutch.js a bbpPairings).
 function inferInitialColour(players) {
   for (let r = 0; r < 50; r++) {
     const withColour = players.filter((p) => p.results[r]?.colour);
     if (!withColour.length) continue;
-    const order = [...players].sort((a, b) => a.tpn - b.tpn);
+    const order = players.filter((p) => p.results.slice(0, r + 1).some((x) => x?.opp || x?.code === 'U')).sort((a, b) => a.tpn - b.tpn);
     for (let i = 0; i < order.length; i++) {
       const c = order[i].results[r]?.colour;
       if (c) return i % 2 === 0 ? c : c === 'W' ? 'B' : 'W';

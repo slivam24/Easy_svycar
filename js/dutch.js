@@ -134,7 +134,7 @@ export function allocateColour(a, b, initialColour) {
   // 5.2.4 preference hráče s vyšším pořadím
   if (a.pref) return a.pref;
   // 5.2.5 podle startovního čísla a vylosované barvy
-  return a.tpn % 2 === 1 ? initialColour : flip(initialColour);
+  return a.colourNo % 2 === 1 ? initialColour : flip(initialColour);
 }
 
 function* combinations(arr, m, start = 0, acc = []) {
@@ -215,6 +215,11 @@ export function pairDutch(input) {
   });
   P.sort((a, b) => b.score - a.score || a.tpn - b.tpn);
   P.forEach((p, i) => (p.idx = i));
+  // číslo pro barvy (čl. 5.2.5): kdo ještě nebyl losován, dostane ho až po příchodu (C.04.2 čl. 2.4)
+  const now = new Set(input.players);
+  const numbered = all.filter((p) => now.has(p) || p.history.some((h) => h.opp || h.kind === 'PAB')).sort((a, b) => a.tpn - b.tpn);
+  const colourNo = new Map(numbered.map((p, i) => [p.id, i + 1]));
+  for (const p of P) p.colourNo = colourNo.get(p.id);
   const n = P.length;
   if (n === 0) return { pairs: [], bye: null, log };
   if (n === 1) {
