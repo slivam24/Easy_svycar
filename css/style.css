@@ -200,16 +200,6 @@ pre.log { white-space: pre-wrap; font-size: .8rem; background: var(--bg); paddin
 .match.has-result { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
 .match-head { font-size: 1rem; }
 
-/* synchronizace */
-.sync-status {
-  flex: none; font-size: .8rem; font-weight: 600; white-space: nowrap;
-  padding: .2rem .6rem; border-radius: 999px; background: rgba(255, 255, 255, .16); color: #fff;
-}
-.sync-status[data-state="bad"] { background: #9f1d1d; }
-.sync-status[data-state="wait"] { background: rgba(255, 255, 255, .1); }
-.qr-box { background: #fff; padding: .6rem; border-radius: 10px; width: min(260px, 100%); }
-.qr-box svg { width: 100%; height: auto; display: block; }
-
 /* nápověda */
 .center { text-align: center; }
 .guide details { border-top: 1px solid var(--line); padding: .55rem 0; }

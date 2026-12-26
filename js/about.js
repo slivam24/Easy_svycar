@@ -7,6 +7,17 @@
  */
 export const CHANGELOG = [
   {
+    version: '1.7.0',
+    date: '2026-12-26',
+    title: 'Export a import místo synchronizace',
+    items: [
+      'Synchronizace přes internet je zrušená: server ntfy.sh přestal přijímat zprávy z webových stránek.',
+      'Turnaj přenesete souborem: v části Sdílení ho exportujte a na druhém zařízení na úvodní stránce importujte.',
+      'Když turnaj na zařízení už je, import nabídne, že ho nahradí, nebo načte soubor jako další turnaj.',
+      'Turnaje uložené v zařízení zůstávají. Pokud jste synchronizovali, zkontrolujte, na kterém zařízení jsou všechny výsledky.',
+    ],
+  },
+  {
     version: '1.6.8',
     date: '2026-12-26',
     title: 'Hráči po vytvoření rozpisu',
@@ -278,29 +289,28 @@ const GUIDE = [
   ['Tisk', `
     <p>Tlačítka 🖨 jsou u losování kola, pořadí, tabulky a u družstev i u seznamu družstev a soupisek. Otevře se tiskové okno
       prohlížeče; místo tiskárny jde zvolit <b>Uložit jako PDF</b> a soubor třeba vyvěsit nebo poslat.</p>`],
-  ['Více zařízení (synchronizace)', `
+  ['Přenos na jiné zařízení', `
     <ol>
-      <li>Na hlavním zařízení otevřete turnaj, část <b>Sdílení</b>, a klepněte na <b>Zapnout synchronizaci</b>.</li>
-      <li>Na telefonu rozhodčího načtěte zobrazený QR kód fotoaparátem, nebo mu pošlete odkaz (<b>Kopírovat odkaz</b>).</li>
-      <li>Turnaj se na telefon stáhne a od té chvíle se změny přenášejí oběma směry. Stav spojení je vidět v záhlaví.</li>
+      <li>Otevřete turnaj, část <b>Sdílení</b>, a klepněte na <b>Exportovat turnaj (.json)</b>.</li>
+      <li>Soubor pošlete na druhé zařízení, třeba e-mailem.</li>
+      <li>Na druhém zařízení ho na úvodní stránce vyberte v části <b>Import turnaje</b>.</li>
     </ol>
     <ul>
-      <li>Při připojování musí být turnaj na původním zařízení otevřený (stačí na pozadí).</li>
-      <li>Kdo má odkaz, může turnaj i upravovat – posílejte ho jen rozhodčím.</li>
-      <li>Zadávat výsledky můžete z více zařízení současně. Losovat je lepší jen na jednom.</li>
+      <li>Když tam turnaj už je, vyberete, jestli ho soubor nahradí, nebo se načte jako další turnaj.</li>
+      <li>Import turnaje neslučuje. Pracujte vždy jen na jednom zařízení a na druhé přeneste nejnovější soubor.</li>
     </ul>`],
   ['Záloha, TRF a přenos do jiného programu', `
     <ul>
       <li>Turnaje jsou uložené jen v tomto prohlížeči. Když vymažete data prohlížeče nebo změníte zařízení, o turnaj přijdete –
-        proto si v části <b>Sdílení</b> stahujte <b>zálohu (.json)</b>.</li>
-      <li>Zálohu nebo soubor TRF z jiného programu načtete na úvodní stránce v části <b>Načíst turnaj</b>.</li>
+        proto si v části <b>Sdílení</b> turnaj <b>exportujte (.json)</b> jako zálohu.</li>
+      <li>Zálohu nebo soubor TRF z jiného programu načtete na úvodní stránce v části <b>Import turnaje</b>.</li>
       <li><b>Stáhnout TRF</b> vytvoří zprávu pro FIDE (TRF-16). Hodí se i ke kontrole losování nezávislým programem.
-        Úplný přenos turnaje umí jen záloha: TRF neobsahuje například kluby, pomocná hodnocení a volna na vzdálenější kola.</li>
+        Úplný přenos turnaje umí jen export (.json): TRF neobsahuje například kluby, pomocná hodnocení a volna na vzdálenější kola.</li>
     </ul>`],
   ['Instalace a práce bez internetu', `
     <ul>
       <li>Aplikaci jde přidat na plochu telefonu: v prohlížeči zvolte <b>Přidat na plochu</b> (Android: menu ⋮, iPhone: Sdílet ⎋).</li>
-      <li>Po prvním otevření funguje i bez internetu. Bez připojení nefunguje jen synchronizace; změny se odešlou později.</li>
+      <li>Po prvním otevření funguje i bez internetu.</li>
       <li>Nová verze aplikace se stáhne na pozadí a projeví se při dalším otevření.</li>
     </ul>`],
 ];

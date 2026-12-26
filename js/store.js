@@ -33,8 +33,8 @@ let onSave = () => {};
 /** Zavolá cb(ok) po každém uložení turnaje. */
 export const onSaved = (cb) => (onSave = cb);
 
-export function saveTournament(t) {
-  t.updated = new Date().toISOString();
+export function saveTournament(t, updated = new Date().toISOString()) {
+  t.updated = updated;
   const ok = write(KEY(t.id), t);
   const idx = read(INDEX, []).filter((x) => x.id !== t.id);
   idx.push({

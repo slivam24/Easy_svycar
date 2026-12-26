@@ -10,8 +10,7 @@ const listeners = {};
 globalThis.window = { addEventListener: (ev, f) => (listeners[ev] = f), scrollTo() {}, scrollY: 0 };
 Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
 globalThis.location = { hash: '' };
-// časovače aplikace (synchronizace, skrytí hlášky) by jen zdržovaly konec testů
-globalThis.setInterval = () => 0;
+// časovač aplikace (skrytí hlášky) by jen zdržoval konec testů
 globalThis.setTimeout = () => 0;
 
 // prvek si pamatuje obsluhu událostí; překreslení obrazovky (#view) všechny prvky vymění za nové
@@ -43,6 +42,7 @@ function get(key, dataset = {}) {
 }
 globalThis.document = {
   hidden: false, activeElement: null, addEventListener() {}, getElementById: () => null,
+  createElement: () => ({ click() {}, remove() {} }), body: { append() {} },
   querySelectorAll: (sel) => (sel === '#view form' ? [...elements.values()].filter((x) => html.includes(`<form id="${x.key.slice(1)}"`)) : []),
   querySelector: (sel) => (sel === '#view' ? view : sel.startsWith('.') ? null : fixed.get(sel) ?? get(sel)),
 };
@@ -315,7 +315,7 @@ test('každý s každým: po vytvoření rozpisu nejde hráče přidat, upravit 
   open('rozpis');
   otherTab('rozpis', (t) => { addDana(t); t.system = 'rr'; });
   const form = get('#playerForm');
-  otherTabWhileTyping('rozpis', (t) => generateRoundRobin(t)); // rozpis vytvoří jiné zařízení během psaní
+  otherTabWhileTyping('rozpis', (t) => generateRoundRobin(t)); // rozpis vytvoří jiná karta během psaní
   submit(form, { name: 'Emil' });
   assert.equal(fixed.get('#toast').textContent, 'Rozpis už je hotový, hráče přidat nejde.');
   get('#bulk').value = 'Filip\nGustav';
@@ -332,7 +332,7 @@ test('družstva každý s každým: po vytvoření rozpisu nejde družstvo přid
   const { id: tid } = teams('rozpis-druzstev', 'rr').teams[0];
   go('#t=rozpis-druzstev&tab=druzstva');
   const form = get('#teamForm');
-  otherTabWhileTyping('rozpis-druzstev', (t) => generateTeamRoundRobin(t)); // rozpis vytvoří jiné zařízení během psaní
+  otherTabWhileTyping('rozpis-druzstev', (t) => generateTeamRoundRobin(t)); // rozpis vytvoří jiná karta během psaní
   submit(form, { name: 'E' });
   assert.equal(fixed.get('#toast').textContent, 'Rozpis už je hotový.');
   go('#t=rozpis-druzstev&tab=druzstva');
@@ -343,4 +343,47 @@ test('družstva každý s každým: po vytvoření rozpisu nejde družstvo přid
   assert.deepEqual(t.teams.map((x) => x.name).sort(), ['A', 'B', 'C', 'D']);
   assert.equal(t.rounds, 3);
   assert.deepEqual(t.teams.find((x) => x.id === tid).roster.map((p) => p.name), ['H1', 'H2', 'Náhradník']);
+});
+
+test('export a import: nahradí stejný turnaj, nebo ho načte jako další; klíč staré synchronizace v souboru není', async () => {
+  open('prenos');
+  otherTab('prenos', (t) => { t.sync = { key: 'tajne' }; t._clock = {}; });
+  const exported = async (tab = 'export') => {
+    let file;
+    const { createObjectURL } = URL;
+    URL.createObjectURL = (blob) => { file = blob; return ''; };
+    go(`#t=${location.hash.match(/t=([^&]+)/)[1]}&tab=${tab}`);
+    get('#dlJson').on.click();
+    URL.createObjectURL = createObjectURL;
+    return file.text();
+  };
+  const importAs = async (text, replace) => {
+    let asked = 0;
+    globalThis.confirm = () => { asked++; return replace; };
+    go('');
+    await get('#importFile').on.change({ target: { files: [{ text: async () => text }] } });
+    return [new URLSearchParams(location.hash.replace('#', '')).get('t'), asked];
+  };
+  const text = await exported();
+  assert.doesNotMatch(text, /tajne|_clock/);
+  assert.ok(JSON.parse(text).updated);
+  otherTab('prenos', addDana); // změna jen v tomto zařízení
+
+  const [copy, askedCopy] = await importAs(text, false);
+  assert.equal(askedCopy, 1);
+  assert.notEqual(copy, 'prenos');
+  assert.deepEqual([names(copy), names('prenos')], [['Adam', 'Bára'], ['Adam', 'Bára', 'Dana']]);
+
+  assert.deepEqual(await importAs(text, true), ['prenos', 1]);
+  assert.deepEqual(names('prenos'), ['Adam', 'Bára']);
+  assert.equal(loadTournament('prenos').updated, JSON.parse(text).updated);
+
+  deleteTournament('prenos'); // nové zařízení: turnaj tu není, na nic se neptá
+  assert.deepEqual(await importAs(text, false), ['prenos', 0]);
+
+  teams('prenos-druzstev', 'rr');
+  go('#t=prenos-druzstev&tab=export');
+  const teamText = await exported();
+  assert.deepEqual(await importAs(teamText, true), ['prenos-druzstev', 1]);
+  assert.equal(loadTournament('prenos-druzstev').teams.length, 4);
 });

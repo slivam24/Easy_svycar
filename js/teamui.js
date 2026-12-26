@@ -9,7 +9,6 @@ import {
 } from './team.js';
 import { roundRobinRounds } from './roundrobin.js';
 import { rankLabel } from './tiebreaks.js';
-import { trackChanges } from './syncui.js';
 
 let C = null; // pomocné funkce z app.js
 let editingTeam = null;
@@ -106,7 +105,7 @@ function renderTeams() {
     renderTeams();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
-  if (C.$('#teamForm')) trackChanges(C.$('#teamForm'));
+  if (C.$('#teamForm')) C.trackChanges(C.$('#teamForm'));
   C.$('#teamForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     if (t.roundsData.length && t.system === 'rr') return C.toast('Rozpis už je hotový.');
@@ -188,7 +187,7 @@ function teamEditor(t, team, played) {
 }
 
 function bindTeamEditor(t, team, played) {
-  // družstvo najít znovu: seznam mezitím mohla vyměnit jiná karta nebo zařízení
+  // družstvo najít znovu: seznam mezitím mohla vyměnit jiná karta
   const shown = [...team.roster]; // soupiska, jak je na obrazovce
   const refresh = () => (team = teamById(t, team.id) ?? team);
   const rerender = () => {
@@ -201,7 +200,7 @@ function bindTeamEditor(t, team, played) {
     editingTeam = null;
     renderTeams();
   });
-  trackChanges(C.$('#teamEdit'));
+  C.trackChanges(C.$('#teamEdit'));
   C.$('#teamEdit').addEventListener('submit', (e) => {
     e.preventDefault();
     refresh();
@@ -244,7 +243,7 @@ function bindTeamEditor(t, team, played) {
     team.roster = team.roster.filter((x) => x.id !== p.id);
     rerender();
   }));
-  trackChanges(C.$('#rosterForm'));
+  C.trackChanges(C.$('#rosterForm'));
   C.$('#rosterForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -670,11 +669,11 @@ function renderTeamSettings() {
       <h2>Smazat soutěž</h2>
       <button class="danger" id="delT">Smazat soutěž z tohoto zařízení</button>
     </section>`;
-  trackChanges(C.$('#setForm'));
+  C.trackChanges(C.$('#setForm'));
   C.$('#setForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const c = e.target.changes();
-    const paired = t.roundsData.length; // mezitím mohlo losovat jiné zařízení
+    const paired = t.roundsData.length; // mezitím mohla losovat jiná karta
     for (const k of ['name', 'city', 'dateFrom', 'dateTo', 'arbiter', 'organizer', 'timeControl']) if (k in c) t[k] = c[k].trim();
     if (!paired) {
       applyTeamSystem(t, c.system || teamSystemKey(t));
@@ -690,7 +689,7 @@ function renderTeamSettings() {
   });
   const move = (i, d) => {
     const a = t.tiebreaks;
-    const k = a.indexOf(codes[i]); // pořadí mezitím mohla změnit jiná karta nebo zařízení
+    const k = a.indexOf(codes[i]); // pořadí mezitím mohla změnit jiná karta
     if (k >= 0 && a[k + d]) [a[k], a[k + d]] = [a[k + d], a[k]];
     C.save();
     renderTeamSettings();
@@ -717,13 +716,6 @@ function renderTeamSettings() {
 }
 
 function renderTeamExport() {
-  C.view.innerHTML = `
-    <div id="syncCard"></div>
-    <section class="card">
-      <h2>Záloha</h2>
-      <p class="muted small">Celá soutěž v jednom souboru (bez klíče synchronizace). Na jiném zařízení ji načtete na úvodní stránce.</p>
-      <button id="dlJson">Stáhnout zálohu (.json)</button>
-    </section>`;
-  C.$('#dlJson').addEventListener('click', () => C.download(`${C.fileBase()}.json`, JSON.stringify(C.shareable(T()), null, 1), 'application/json'));
-  C.mountSyncCard(C.$('#syncCard'));
+  C.view.innerHTML = C.exportCard;
+  C.$('#dlJson').addEventListener('click', C.downloadJson);
 }
