@@ -27,21 +27,10 @@ export const TIEBREAKS_SR_RR = Object.freeze(['SB', 'DE', 'TOP']);
 
 export const isRoundRobin = (t) => t.system === 'rr';
 
-/** Jednoznačné označení vylosovaného kola (kvůli synchronizaci mezi zařízeními). */
-export function newRoundId() {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-}
+/** Nové id do seznamu. */
+export const newId = (list) => list.reduce((m, x) => Math.max(m, x.id), 0) + 1;
 
-/**
- * Nové id do seznamu. U sdíleného turnaje náhodné: pořadové číslo by dvě zařízení mohla
- * současně přidělit dvěma různým hráčům.
- */
-export function newId(t, list) {
-  if (t.sync) return 2 ** 20 + Math.floor(Math.random() * 2 ** 40);
-  return list.reduce((m, x) => Math.max(m, x.id), 0) + 1;
-}
-
-/** Seřadí podle startovních čísel; stejná čísla (souběžně přidaní) rozdělí na všech zařízeních stejně. */
+/** Seřadí podle startovních čísel; stejná čísla rozdělí. */
 export function sortByNumber(list) {
   list.sort((a, b) => a.tpn - b.tpn || a.id - b.id);
   if (new Set(list.map((x) => x.tpn)).size < list.length) list.forEach((x, i) => (x.tpn = i + 1));
@@ -87,7 +76,7 @@ export function newTournament(over = {}) {
 
 export function newPlayer(t, over = {}) {
   return {
-    id: newId(t, t.players),
+    id: newId(t.players),
     name: '',
     title: '',
     rating: 0,
@@ -236,7 +225,7 @@ export function generateRoundRobin(t) {
   const schedule = roundRobinSchedule(n, t.cycles || 1);
   t.rounds = roundRobinRounds(n, t.cycles || 1);
   t.roundsData = schedule.map((pairs) => {
-    const rd = { rid: newRoundId(), pairs: [], byes: [] };
+    const rd = { pairs: [], byes: [] };
     for (const [w, b] of pairs) {
       if (w > n) rd.byes.push({ player: byTpn.get(b), type: 'RRB' });
       else if (b > n) rd.byes.push({ player: byTpn.get(w), type: 'RRB' });
@@ -339,7 +328,6 @@ export function pairNextRound(t, { random = Math.random } = {}) {
     if (p && !(p.status === 'withdrawn' && p.withdrawnFrom <= r)) byes.push({ player: p.id, type });
   }
   t.roundsData.push({
-    rid: newRoundId(),
     pairs: out.pairs.map((g) => ({ white: g.white, black: g.black, result: null })),
     byes,
     pairedAt: new Date().toISOString(),

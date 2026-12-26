@@ -25,8 +25,6 @@ function applySystem(t, key) {
 import { tournamentToTRF, trfToTournament } from './trf.js';
 import { isTeam, newTeamTournament } from './team.js';
 import { initTeamUI, renderTeam, resetTeamUI, TEAM_TABS, TEAM_SYSTEMS, applyTeamSystem } from './teamui.js';
-import { initSync, attach as syncAttach, localChange as syncLocalChange, renderJoin, stopJoin, mountSyncCard, parseJoin, adoptStored, trackChanges } from './syncui.js';
-import { shareable } from './sync.js';
 import { listTournaments, loadTournament, saveTournament, deleteTournament, onOtherTabChange, onSaved } from './store.js';
 import { aboutView, whatsNewNotice, markSeen, VERSION } from './about.js';
 
@@ -58,11 +56,46 @@ function toast(msg) {
   toast.t = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-function save() {
-  const ok = saveTournament(T);
-  syncLocalChange();
-  return ok;
+const save = () => saveTournament(T);
+
+/**
+ * Zapamatuje si vykreslené hodnoty formuláře. form.changes() pak vrátí jen pole, která uživatel
+ * změnil; ostatní mohla mezitím upravit jiná karta a uložení je nesmí vrátit.
+ */
+function trackChanges(form) {
+  const before = new FormData(form);
+  form.changes = () => Object.fromEntries([...new FormData(form)].filter(([k, v]) => v !== before.get(k)));
 }
+
+/** Je na obrazovce něco rozepsaného, co by překreslení smazalo? */
+function typing() {
+  if ([...document.querySelectorAll('#view form')].some((f) => f.changes && Object.keys(f.changes()).length)) return true;
+  if (document.querySelector('#bulk, #rosterBulk')?.value) return true;
+  const a = document.activeElement;
+  if (!a) return false;
+  if (a.tagName === 'TEXTAREA') return true;
+  return a.tagName === 'INPUT' && !['button', 'checkbox', 'radio', 'file', 'submit'].includes(a.type);
+}
+
+let deferred = false;
+/** Překreslí po změně z jiné karty; rozepsané pole nechá a počká, až ho uživatel opustí. */
+function rerender() {
+  deferred = typing();
+  if (deferred) return;
+  const y = window.scrollY;
+  // zůstat na stejném kole: zobrazené kolo zapsat do adresy (bez nové položky v historii)
+  const chip = document.querySelector('.chips [data-round][aria-pressed="true"]');
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (chip && h.get('t') && !h.get('kolo')) {
+    h.set('kolo', chip.dataset.round);
+    history.replaceState(null, '', `#${h.toString()}`);
+  }
+  render();
+  window.scrollTo(0, y);
+}
+document.addEventListener('focusout', () => {
+  if (deferred) setTimeout(() => deferred && rerender(), 50);
+});
 
 function parseHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -83,27 +116,15 @@ function go(params) {
 }
 
 function render() {
-  const join = parseJoin(location.hash);
-  if (join) {
-    T = null;
-    syncAttach(null);
-    tabsEl.hidden = true;
-    $('#topTitle').textContent = '';
-    renderJoin(join);
-    return;
-  }
-  stopJoin();
   const help = new URLSearchParams(location.hash.slice(1));
   if (help.has('napoveda')) {
     T = null;
-    syncAttach(null);
     renderAbout(help.get('napoveda'));
     return;
   }
   const { id, tab } = parseHash();
   if (!id) {
     T = null;
-    syncAttach(null);
     renderHome();
     return;
   }
@@ -112,7 +133,6 @@ function render() {
     location.hash = '';
     return;
   }
-  syncAttach(T);
   $('#topTitle').textContent = T.name || 'Turnaj';
   document.title = `${T.name || 'Turnaj'} – Švýcar`;
   if (isTeam(T)) {
@@ -167,8 +187,8 @@ function renderHome() {
       </tbody></table></div>` : '<p class="muted">Zatím tu žádný turnaj není.</p>'}
     </section>
     <section class="card">
-      <h2>Načíst turnaj</h2>
-      <p class="muted small">Záloha z této aplikace (.json) nebo soubor TRF (z jiného programu nebo ze zprávy pro FIDE).</p>
+      <h2>Import turnaje</h2>
+      <p class="muted small">Soubor exportovaný z této aplikace (.json) nebo soubor TRF (z jiného programu nebo ze zprávy pro FIDE).</p>
       <input type="file" id="importFile" accept=".json,.trf,.txt,application/json,text/plain">
     </section>
     <p class="muted small center">Verze ${esc(VERSION)} · <a href="#napoveda">Návod</a> · <a href="#napoveda=zmeny">Seznam změn</a></p>`;
@@ -210,12 +230,14 @@ async function importFile(e) {
     if (text.trim().startsWith('{')) {
       t = JSON.parse(text);
       if (!(t.players || t.teams) || !t.roundsData) throw new Error('Soubor není záloha turnaje.');
-      if (loadTournament(t.id)) t.id = `t${Date.now().toString(36)}`;
+      const old = loadTournament(t.id);
+      if (old && !confirm(`Turnaj „${old.name}“ už v tomto zařízení je.\n\nV zařízení: upraveno ${fmtDateTime(old.updated)}\nV souboru: ${t.updated ? `upraveno ${fmtDateTime(t.updated)}` : 'datum úpravy chybí'}\n\nOK = nahradit ho souborem (změny provedené jen tady se ztratí)\nZrušit = načíst soubor jako další turnaj`)) t.id = `t${Date.now().toString(36)}`;
     } else {
       t = trfToTournament(text);
       if (!t.players.length) throw new Error('V souboru nejsou hráči (řádky 001).');
     }
-    if (saveTournament(t)) toast('Turnaj načten');
+    // datum úpravy ze souboru nechat, ať další import pozná, co je novější
+    if (saveTournament(t, t.updated)) toast('Turnaj načten');
     T = t;
     go({ id: t.id, tab: 'kola' });
   } catch (err) {
@@ -300,7 +322,7 @@ function renderPlayers() {
       birth: fd.get('birth').trim(),
       sex: fd.get('sex'),
     };
-    // hráče najít znovu: seznam mezitím mohla vyměnit jiná karta nebo zařízení
+    // hráče najít znovu: seznam mezitím mohla vyměnit jiná karta
     if (p) {
       const x = playerById(t, p.id) ?? p;
       for (const k of Object.keys(e.target.changes())) x[k] = data[k];
@@ -796,14 +818,14 @@ function renderSettings() {
     </section>
     <section class="card">
       <h2>Smazat turnaj</h2>
-      <p class="muted small">Smaže turnaj z tohoto zařízení. Předtím si můžete stáhnout zálohu v části Sdílení.</p>
+      <p class="muted small">Smaže turnaj z tohoto zařízení. Předtím ho můžete exportovat v části Sdílení.</p>
       <button class="danger" id="delT">Smazat turnaj</button>
     </section>`;
   trackChanges($('#setForm'));
   $('#setForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const c = e.target.changes();
-    const paired = t.roundsData.length; // mezitím mohlo losovat jiné zařízení
+    const paired = t.roundsData.length; // mezitím mohla losovat jiná karta
     for (const k of ['name', 'city', 'dateFrom', 'dateTo', 'arbiter', 'deputy', 'organizer', 'timeControl']) if (k in c) t[k] = c[k].trim();
     if ('fed' in c) t.fed = c.fed.trim().toUpperCase();
     if (!paired) applySystem(t, c.system || systemKey(t));
@@ -817,7 +839,7 @@ function renderSettings() {
   });
   const move = (i, d) => {
     const a = t.tiebreaks;
-    const k = a.indexOf(codes[i]); // pořadí mezitím mohla změnit jiná karta nebo zařízení
+    const k = a.indexOf(codes[i]); // pořadí mezitím mohla změnit jiná karta
     if (k >= 0 && a[k + d]) [a[k], a[k + d]] = [a[k + d], a[k]];
     save();
     renderSettings();
@@ -842,7 +864,6 @@ function renderSettings() {
   });
   $('#delT').addEventListener('click', () => {
     if (!confirm(`Opravdu smazat turnaj „${t.name}“ z tohoto zařízení?`)) return;
-    syncAttach(null);
     deleteTournament(t.id);
     T = null;
     location.hash = '';
@@ -865,19 +886,26 @@ function download(name, text, type) {
 
 const fileBase = () => (T.name || 'turnaj').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '_').slice(0, 50);
 
+const exportCard = `<section class="card">
+      <h2>Export turnaje</h2>
+      <p class="muted small">Uloží celý turnaj do jednoho souboru: jako zálohu, nebo pro přenos na jiné zařízení.
+        Tam ho načtete na úvodní stránce v části Import turnaje.</p>
+      <button class="primary" id="dlJson">Exportovat turnaj (.json)</button>
+    </section>`;
+
+function downloadJson() {
+  const { sync, _clock, ...t } = T; // zbytky synchronizace z verze 1.6.8 a starší, sync obsahuje klíč
+  download(`${fileBase()}.json`, JSON.stringify(t, null, 1), 'application/json');
+}
+
 function renderExport() {
   view.innerHTML = `
-    <div id="syncCard"></div>
+    ${exportCard}
     <section class="card">
       <h2>Zpráva pro FIDE (TRF)</h2>
       <p class="muted small">Soubor TRF-16 se všemi hráči a výsledky. Hodí se pro zápočet na FIDE a pro kontrolu losování
         nezávislým programem (např. bbpPairings nebo JaVaFo v režimu kontroly).</p>
-      <button class="primary" id="dlTrf">Stáhnout TRF</button>
-    </section>
-    <section class="card">
-      <h2>Záloha</h2>
-      <p class="muted small">Celý turnaj v jednom souboru (bez klíče synchronizace). Na jiném zařízení ho načtete na úvodní stránce.</p>
-      <button id="dlJson">Stáhnout zálohu (.json)</button>
+      <button id="dlTrf">Stáhnout TRF</button>
     </section>
     <section class="card">
       <h2>O losování</h2>
@@ -886,8 +914,7 @@ function renderExport() {
         losování ověřit nezávislým programem; soubor TRF k tomu stačí.</p>
     </section>`;
   $('#dlTrf').addEventListener('click', () => download(`${fileBase()}.trf`, tournamentToTRF(T), 'text/plain;charset=utf-8'));
-  $('#dlJson').addEventListener('click', () => download(`${fileBase()}.json`, JSON.stringify(shareable(T), null, 1), 'application/json'));
-  mountSyncCard($('#syncCard'));
+  $('#dlJson').addEventListener('click', downloadJson);
 }
 
 // ---------------------------------------------------------------- tisk
@@ -927,13 +954,11 @@ function printStandings(upTo, rows, codes) {
 }
 
 // ---------------------------------------------------------------- start
-initSync({ getT: () => T, render, toast, esc, view });
 initTeamUI({
   getT: () => T, save, go, toast, esc, $, view, parseHash, printHtml, secureRandom, download, fileBase, render,
-  mountSyncCard, shareable,
+  trackChanges, exportCard, downloadJson,
   deleteCurrent: () => {
     if (!confirm(`Opravdu smazat „${T.name}“ z tohoto zařízení?`)) return;
-    syncAttach(null);
     deleteTournament(T.id);
     T = null;
     location.hash = '';
@@ -944,11 +969,13 @@ onOtherTabChange((id) => {
   if (T?.id !== id) return;
   const fresh = loadTournament(id);
   if (fresh) {
-    adoptStored(fresh);
+    // stejný objekt, protože ho drží obsluha tlačítek a formulářů
+    for (const k of Object.keys(T)) delete T[k];
+    Object.assign(T, fresh);
+    rerender();
     return;
   }
   // smazaný v jiné kartě: zavřít, ať ho další uložení neobnoví
-  syncAttach(null);
   T = null;
   location.hash = '';
 });
