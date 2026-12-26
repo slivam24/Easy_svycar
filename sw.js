@@ -33,7 +33,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // jen vlastní mezipaměti: na stejné adrese (github.io) běží i jiné aplikace
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('svycar-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
