@@ -69,7 +69,7 @@ globalThis.FormData = class {
   [Symbol.iterator]() { return Object.entries(this.data)[Symbol.iterator](); }
 };
 
-const { newTournament, newPlayer, renumber, pairNextRound } = await import('../js/model.js');
+const { newTournament, newPlayer, renumber, pairNextRound, generateRoundRobin } = await import('../js/model.js');
 const { newTeamTournament, newTeam, newRosterPlayer, generateTeamRoundRobin, pairNextTeamRound, defaultBoards } = await import('../js/team.js');
 const { saveTournament, loadTournament, deleteTournament } = await import('../js/store.js');
 await import('../js/app.js');
@@ -309,4 +309,21 @@ test('rozepsaný formulář cizí změna nesmaže, ani když v něm není kurzor
   submit(typed, typed.data);
   const t = loadTournament('rozepsany');
   assert.deepEqual([t.name, t.city], ['Rozepsané', 'Praha']);
+});
+
+test('každý s každým: po vytvoření rozpisu nejde hráče přidat, upravit ano', () => {
+  open('rozpis');
+  otherTab('rozpis', (t) => { addDana(t); t.system = 'rr'; });
+  const form = get('#playerForm');
+  otherTabWhileTyping('rozpis', (t) => generateRoundRobin(t)); // rozpis vytvoří jiné zařízení během psaní
+  submit(form, { name: 'Emil' });
+  assert.equal(fixed.get('#toast').textContent, 'Rozpis už je hotový, hráče přidat nejde.');
+  get('#bulk').value = 'Filip\nGustav';
+  get('#bulkAdd').on.click();
+  assert.deepEqual(names('rozpis'), ['Adam', 'Bára', 'Dana']);
+
+  go('#t=rozpis&tab=hraci');
+  get(`edit${loadTournament('rozpis').players[0].id}`).on.click();
+  submit(get('#playerForm'), { name: 'Adam Nový' });
+  assert.deepEqual(names('rozpis'), ['Adam Nový', 'Bára', 'Dana']);
 });

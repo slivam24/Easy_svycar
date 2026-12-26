@@ -279,9 +279,16 @@ function renderPlayers() {
         <div class="row"><button id="bulkAdd" class="primary">Přidat hráče</button></div>
       </details>
     </section>`;
+  // každý s každým: hráč přidaný po vytvoření rozpisu by neměl žádné partie
+  const closed = () => {
+    if (!isRoundRobin(t) || !t.roundsData.length) return false;
+    toast('Rozpis už je hotový, hráče přidat nejde.');
+    return true;
+  };
   trackChanges($('#playerForm'));
   $('#playerForm').addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!p && closed()) return;
     const fd = new FormData(e.target);
     const data = {
       name: fd.get('name').trim(),
@@ -348,6 +355,7 @@ function renderPlayers() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
   $('#bulkAdd').addEventListener('click', () => {
+    if (closed()) return;
     const lines = $('#bulk').value.split('\n').map((l) => l.trim()).filter(Boolean);
     let n = 0;
     for (const line of lines) {
