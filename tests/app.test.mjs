@@ -327,3 +327,20 @@ test('každý s každým: po vytvoření rozpisu nejde hráče přidat, upravit 
   submit(get('#playerForm'), { name: 'Adam Nový' });
   assert.deepEqual(names('rozpis'), ['Adam Nový', 'Bára', 'Dana']);
 });
+
+test('družstva každý s každým: po vytvoření rozpisu nejde družstvo přidat, soupisku doplnit ano', () => {
+  const { id: tid } = teams('rozpis-druzstev', 'rr').teams[0];
+  go('#t=rozpis-druzstev&tab=druzstva');
+  const form = get('#teamForm');
+  otherTabWhileTyping('rozpis-druzstev', (t) => generateTeamRoundRobin(t)); // rozpis vytvoří jiné zařízení během psaní
+  submit(form, { name: 'E' });
+  assert.equal(fixed.get('#toast').textContent, 'Rozpis už je hotový.');
+  go('#t=rozpis-druzstev&tab=druzstva');
+  submit(get('#teamForm'), { name: 'E' });
+  get(`team${tid}`).on.click();
+  submit(get('#rosterForm'), { name: 'Náhradník' });
+  const t = loadTournament('rozpis-druzstev');
+  assert.deepEqual(t.teams.map((x) => x.name).sort(), ['A', 'B', 'C', 'D']);
+  assert.equal(t.rounds, 3);
+  assert.deepEqual(t.teams.find((x) => x.id === tid).roster.map((p) => p.name), ['H1', 'H2', 'Náhradník']);
+});
